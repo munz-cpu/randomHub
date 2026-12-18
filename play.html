@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RandomHub | 랜덤 뽑기</title>
+<link rel="stylesheet" href="style.css">
+<header><nav>
+<a href="index.html" aria-label="RandomHub 홈"><svg width="36" height="36" viewBox="0 0 40 40"><g transform="rotate(-13 20 20)"><rect x="3" y="3" width="34" height="34" rx="10" fill="#7251fa"/><g fill="white"><circle cx="12" cy="12" r="3.3"/><circle cx="20" cy="20" r="3.3"/><circle cx="28" cy="28" r="3.3"/></g></g></svg>Random<span>Hub</span></a>
+<button id="theme" aria-label="테마 변경"></button>
+</nav></header>
+<main class="play">
+<a class="back" href="index.html">&larr; &#51204;&#52404; &#48977;&#44592;</a>
+<section class="game">
+<div class="preview"><div id="stage" aria-hidden="true"></div><h1></h1></div>
+<div class="controls"><p></p><div id="fields"></div>
+<output aria-live="polite"></output><button id="draw"></button></div>
+</section>
+</main>
+<template id="presetUI">
+ <div class="preset">
+  <select id="presets" aria-label="프리셋 불러오기"></select>
+  <button id="removePreset">삭제</button>
+  <textarea rows="4" aria-label="후보 목록" placeholder="쉼표 또는 줄바꿈으로 구분"></textarea>
+  <input id="presetName" placeholder="프리셋 이름" aria-label="프리셋 이름">
+  <button id="savePreset">저장</button>
+  <small id="summary" role="status"></small>
+ </div>
+</template>
+<script src="effects.js"></script>
+<script src="champions.js"></script>
+<script src="brawlers.js"></script>
+<script src="app.js"></script>
+</html>
