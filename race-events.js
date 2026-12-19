@@ -42,29 +42,34 @@ function reactionShots(runners,events=[]){
  const hits=runners.flatMap(r=>r.reactions.map(a=>({...a,runner:r})))
  hits.sort((a,b)=>a.start-b.start)
  const shots=[]
- const cooldown=runners.length>=12?4:runners.length>=6?2:.65
+ const cooldown=runners.length>=12?10:7
  for(const hit of hits){
   const last=shots.at(-1)
-  const start=hit.start-.42,end=hit.release+.94
+  const start=hit.start-.22,end=hit.release+.94
   // Drop competing item cutaways rather than replaying them after impact.
   if(hit.item){
    if(last&&start<last.end+cooldown)continue
-   if(events.some(e=>start<e.start+4.4&&end>e.start))continue
+   if(events.some(e=>start<e.start+7&&end>e.start-3))continue
   }
-  // Nearby simultaneous hits share a shot instead of cutting on every projectile.
-  if(last&&!last.item&&hit.start-last.impact<.5&&last.group.length<3){
-   const dx=(distanceAt(last.runner,hit.start)-distanceAt(hit.runner,hit.start))*course
-   const dz=(last.runner.lane-hit.runner.lane)*1.65
-   if(Math.hypot(dx,dz)<7){
-    last.group.push(hit.runner)
-    last.end=Math.max(last.end,hit.release+.8)
-    continue
-   }
-  }
+  // Keep a single frontal subject even for multi-target hits.
   if(last&&start<last.end)continue
-  shots.push({runner:hit.runner,group:[hit.runner],item:hit.item,impact:hit.start,start,end})
+  shots.push({runner:hit.runner,item:hit.item,start,end})
  }
  return shots
+}
+// Leave breathing room around skills and impacts instead of resuming interrupted cutaways.
+function fieldShots(events,shots,finish){
+ const busy=shots.concat(events.map(e=>({start:e.start,end:e.start+4.4})))
+ const windows=[]
+ for(let base=17;base+12<finish;base+=32){
+  for(let start=base;start<base+12&&start+12<finish;start++){
+   const end=start+6
+   if(busy.some(b=>start<b.end+4&&end>b.start-4))continue
+   windows.push({start,end,index:windows.length})
+   break
+  }
+ }
+ return windows
 }
 function planRace(runners){
  const events=[],bag=[]

@@ -152,32 +152,6 @@ void main(){
  color=vec4(mix(col,vec3(.48,.53,.68),min(.53,nearD*.003)),1.);
 }`
 
-// Store the view relative to the moving front so a pan never stops the race.
-function subjectCamera(){
- let last,pan
- return (now,x,center,offset,runner,angle)=>{
-  const target=[center[0]-x,center[1],center[2],...offset]
-  if(!last?.runner||!runner||now<last.time||now-last.time>.55)pan=null
-  else if(last.runner!==runner){
-   const gap=Math.hypot(last.pose[0]-target[0],last.pose[2]-target[2])
-   pan={from:last.pose,start:now,duration:Math.min(.82,.38+gap*.035)}
-  }else if(pan&&last.angle!==angle){
-   // Cut the angle immediately, even during an unfinished subject pan.
-   pan.cut=true
-  }
-  if(pan){
-   const u=Math.min(1,(now-pan.start)/pan.duration)
-   const mix=u*u*(3-2*u)
-   for(let i=0;i<(pan.cut?3:6);i++)target[i]=pan.from[i]+(target[i]-pan.from[i])*mix
-   if(u===1)pan=null
-  }
-  last={time:now,runner,angle,pose:target}
-  center[0]=x+target[0]
-  for(let i=1;i<3;i++)center[i]=target[i]
-  return target.slice(3)
- }
-}
-
 function fitRaceName(ctx,text,width){
  if(ctx.measureText(text).width<=width)return text
  const chars=Array.from(text)
@@ -268,7 +242,6 @@ function createBroadcast(track){
  const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0)
  const minus=(a,b)=>a.map((v,i)=>v-b[i])
  let packRunner,packSlot=-1
- const followSubject=subjectCamera()
  let current=[],time=-4,active,scene
  const mode=track.querySelector('select')
  const locations=new Map()
@@ -317,18 +290,19 @@ function createBroadcast(track){
   const victim=automatic&&!opening&&!finish&&!portrait&&scene?.reaction?.runner
   const close=!victim&&!portrait&&event&&mode.value==='auto'&&!reducedMotion.matches&&age<3.15
   // Hold a particular runner for the entire shot even as places change.
-  const elapsed=scene?.elapsed??-1,slot=Math.floor(elapsed/14)
-  const pack=!victim&&automatic&&!opening&&!finish&&!portrait&&!close&&n>1&&elapsed%14>=9&&x<course-80
+  const slot=scene?.fieldShot
+  const pack=automatic&&!opening&&!finish&&!portrait&&!victim&&!close&&slot!=null&&n>1
   if(!pack)packSlot=-1
   else if(slot!==packSlot){
    packSlot=slot
    packRunner=order[slot%3===2?Math.floor(n/2):n-1]
   }
   const aerial=pack&&slot%3===1
-  const subject=victim|| (portrait?portrait.runner:locked?selected:close?event.actor:pack?packRunner:lead)
+  const tracked=scene?.cameraLeader??lead
+  const subject=victim|| (portrait?portrait.runner:locked?selected:close?event.actor:pack?packRunner:tracked)
   const rise=r=>Math.min(1,Math.max(0,(t-(r?.evolveAt??Infinity))/.55))
   const lane=r=>(r.lane-(n+1)/2)*1.65
-  const focus=t<=0||!lead?0:lane(lead)
+  const focus=t<=0||!tracked?0:lane(tracked)
   const wide=mode.value==='wide'||reducedMotion.matches
   const overview=t<0||wide
   const zoom=Math.max(1,1.35*h/w)
@@ -337,8 +311,7 @@ function createBroadcast(track){
   if(overview){offsetCam=[span*1.3,span*.82,Math.min(6,span*.53)];shot='WIDE'}
   else if(mode.value==='auto'){
    if(x<25){offsetCam=[6.5,1.1,2.15];shot='FRONT'}
-   else if(x<course-60&&x%95<56)offsetCam=[3.2,1.55,4.8]
-   else if(x<course-60){offsetCam=[-3,5.7,6];shot='AERIAL'}
+   else if(x<course-60)offsetCam=[3.2,2.05,5.8]
    else if(x<course-10){offsetCam=[3.25,.68,2.25];shot='SPRINT'}
    else{
     const a=Math.max(0,Math.min(1,(t-lead.end-.25)/1.45))
@@ -348,17 +321,14 @@ function createBroadcast(track){
    }
   }
   if(close){
-   const swing=Math.min(1,age/2.65)
-   const radius=(3.65-1.16*Math.sin(Math.PI*swing)+.65*rise(subject))*Math.max(1,1.1*h/w)
-   const angle=.26+swing*1.02
-   offsetCam=[radius*Math.cos(angle),.33+.25*Math.cos(swing*6),radius*Math.sin(angle)]
+   offsetCam=[2.35,.54,2.25].map(v=>v*zoom)
    if(event.id==='brain')offsetCam=[1.55,.44,2.95]
    if(event.id==='gas')offsetCam=[-2.2,1.1,3.2]
    if(event.id==='skip')offsetCam=[.2,1.2,5.4]
    if(event.id==='bus')offsetCam=[.6,.9,5]
    shot=event.evo?'EVOLUTION':'SKILL'
   }
-  const center=[close?subject.progress*course:x,.54+.22*rise(subject),close?lane(subject):focus]
+  const center=[(subject?.progress||0)*course,.54+.22*rise(subject),close?lane(subject):focus]
   if(locked){
    center[0]=(selected.progress||0)*course+coast(selected)
    center[2]=lane(selected)
@@ -395,43 +365,24 @@ function createBroadcast(track){
   }
   if(victim){
    const reaction=reactionAt(victim,t)
-   const push=reaction?eased((t-reaction.release)/.56):0
-   center[0]=victim.progress*course+.1
-   center[1]=.73+.24*rise(victim)
+   // Look straight down the victim's lane, without orbiting or zooming on release.
+   center[0]=victim.progress*course+.12
+   center[1]=.68+.24*rise(victim)
    center[2]=lane(victim)
-   offsetCam=[2.62+push,.65,1.45+push*.72].map(v=>v*zoom)
-   const group=scene.reaction.group
-   if(group.length>1){
-    const xs=group.map(r=>r.progress*course),zs=group.map(lane)
-    const dx=Math.max(...xs)-Math.min(...xs),dz=Math.max(...zs)-Math.min(...zs)
-    const spread=Math.min(11,Math.hypot(dx,dz))
-    center[0]=Math.min(...xs)+dx/2
-    center[2]=Math.min(...zs)+dz/2
-    offsetCam=[3+spread*.28,1.4+spread*.62,2+spread*.62].map(v=>v*zoom)
-   }
-   shot=push?'RAGE':'IMPACT'
+   offsetCam=[2.65*zoom,.12,0]
+   shot=reaction&&t>=reaction.release?'RAGE':'IMPACT'
   }
-  let viewX=center[0]
+  const viewX=center[0]
   const sectionAt=pos=>lead?.layout?.find(s=>pos>=s.start-42&&pos<=s.start+162)
-  let section=sectionAt(viewX)
+  const section=sectionAt(viewX)
   if(section&&!victim&&!pack&&!portrait&&!opening&&!finish&&!close&&!wide&&mode.value==='auto'){
    offsetCam=[2.6,2.25,6.2]
    center[1]=section.height>1.5?1.68:.92
    if(section.height>1.5)offsetCam=[3,2.45,7.3]
   }
-  if((victim&&scene.reaction.group.length===1)||locked||close)center[1]+=fallPose(subject,t)?.jump??courseMotion(subject,viewX,t)?.jump??0
+  if(victim||locked||close)center[1]+=fallPose(subject,t)?.jump??courseMotion(subject,viewX,t)?.jump??0
   if(close&&['brain','phone'].includes(event.id))center[1]+=.36
   if(close&&['panic','parcel','heart'].includes(event.id))center[1]=.8
-  if(close&&event.hits.length){
-   const widen=Math.min(1,Math.max(0,(age-.82)/.7))
-   const target=event.hits[0].target
-   const dx=(target.progress-subject.progress)*course,dz=lane(target)-lane(subject)
-   const span=Math.max(4,Math.hypot(dx,dz)*Math.max(.86,h/w*1.3))
-   center[0]+=dx*.5*widen
-   center[2]+=dz*.5*widen
-   const view=[.4*span,.84*span,.94*span]
-   offsetCam=offsetCam.map((v,i)=>v+(view[i]-v)*widen)
-  }
   let caption='',subtitle=''
   if(opening){
    const sweep=Math.min(9,(n-1)*.825)
@@ -466,15 +417,11 @@ function createBroadcast(track){
    const remaining=order.filter(r=>r.progress<1)
    const chase=scene.since>2.1&&remaining.length>=Math.max(2,Math.ceil(n*.25))
    if(scene.outro!=null){
-    const pan=reducedMotion.matches?1:eased(scene.outro/1.65)
     const pose=eased(victory/.75)
-    center[0]=course+coast(lead)*eased(scene.outro/.48)
-    center[1]=.61+.22*rise(lead)+pose*(.39-.22*rise(lead))
+    center[0]=course+coast(lead)
+    center[1]=.61+.22*rise(lead)+pose*(.57-.22*rise(lead))
     center[2]=lane(lead)
-    const orbit=reducedMotion.matches?0:eased((victory+.2)/5)
-    const angle=1.56*(1-pan)+pan*(.34-.65*orbit)
-    const radius=5.8-2.52*pan-.46*pose
-    offsetCam=[radius*Math.cos(angle),2.45-2.22*pan-.25*pose,radius*Math.sin(angle)]
+    offsetCam=[3.58*zoom,.1,.56*zoom]
     shot='WINNER'
    }else if(chase&&!reducedMotion.matches){
     const pack=remaining[Math.floor(remaining.length/2)]
@@ -489,13 +436,6 @@ function createBroadcast(track){
     offsetCam=[.06,2.45,5.8]
     shot='PHOTO FINISH'
    }
-  }
-  const tracking=t>0&&!opening&&!finish&&!wide&&!portrait&&!aerial
-  const angle=[mode.value,shot,section?.id].join('/')
-  offsetCam=followSubject(scene?.elapsed??t,x,center,offsetCam,tracking?subject:null,angle)
-  if(viewX!==center[0]){
-   viewX=center[0]
-   section=sectionAt(viewX)
   }
   const eye=center.map((v,i)=>v+offsetCam[i])
   const forward=norm(minus(center,eye)),rightDir=norm([-forward[2],0,forward[0]])
@@ -523,7 +463,8 @@ function createBroadcast(track){
    const motion=section?courseMotion(r,p,t):null
    const fall=fallPose(r,t)
    const jump=fall?.jump??motion?.jump??0
-   const d=minus([p,1.35+.5*rise(r)+jump,z],eye),depth=dot(d,forward)
+   const tagHeight=victory>=0&&r===lead?1.93+victoryPose(victory).jump:1.35+.5*rise(r)+jump
+   const d=minus([p,tagHeight,z],eye),depth=dot(d,forward)
    if(depth<1.55||Math.abs(dot(d,rightDir))>depth*w/h/lens+1)continue
    const u=w/2+dot(d,rightDir)*lens*h/(2*depth)
    const v=h/2-dot(d,upDir)*lens*h/(2*depth)
@@ -651,7 +592,7 @@ function createBroadcast(track){
    ctx.fillText(text,tx,y+4)
   }
   if(!finish&&!opening)for(const {r,mark} of labels){
-   if(mark&&(!victim||scene.reaction.group.includes(r)))drawReaction(ctx,mark,t,(r===victim&&scene.reaction.group.length===1)||r===selected,r.name,w,h)
+   if(mark&&(!victim||victim===r))drawReaction(ctx,mark,t,r===victim||r===selected,r.name,w,h)
   }
   if(!victim&&scene?.pass&&!finish&&!event&&!reducedMotion.matches){
    const pair=labels.filter(label=>label.body).map(label=>label.body)

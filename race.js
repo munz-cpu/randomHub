@@ -24,6 +24,20 @@ function raceHats(count){
   return {...chimpModel.hats[index],id}
  })
 }
+function stableCameraLeader(){
+ let current,candidate,since,lastChange=-Infinity
+ return (leader,seconds)=>{
+  if(!current)current=leader
+  if(candidate!==leader){
+   candidate=leader
+   since=seconds
+  }else if(current!==leader&&seconds-since>=1&&seconds-lastChange>=4){
+   current=leader
+   lastChange=seconds
+  }
+  return current
+ }
+}
 function startRace(){
  document.title='침팬지 대경주 | RandomHub'
  $('.play').className='race'
@@ -382,6 +396,7 @@ function startRace(){
   $('.stadium').scrollIntoView({block:'center',behavior:reducedMotion.matches?'instant':'smooth'})
   const events=planRace(runners)
   const shots=reactionShots(runners,events)
+  const fields=fieldShots(events,shots,Math.min(...runners.map(r=>r.end)))
   const playItems=itemAudioTimeline()
   let previous=null,pass=null
   board.replaceChildren()
@@ -390,6 +405,7 @@ function startRace(){
   duck=1
   call(5,.21)
   const clock=raceClock(ost,runners)
+  const cameraLeader=stableCameraLeader()
   skip.hidden=false
   skip.onclick=()=>{
    skip.hidden=true
@@ -434,6 +450,7 @@ function startRace(){
    }
    const order=[...runners].sort((a,b)=>b.progress-a.progress||(a.progress===1?a.end-b.end:0))
    const lead=order[0]
+   scene.cameraLeader=since<0?cameraLeader(lead,elapsed):lead
    if(!standings.hidden)for(const r of runners)updateReel(r,t)
    playItems(t)
    const event=events.find(e=>t>=e.start&&t<e.start+4.4)
@@ -457,6 +474,7 @@ function startRace(){
    }
    lastLead=lead
    if(pass&&pass.to===lead&&t-pass.start<.86)scene.pass=pass
+   scene.fieldShot=fields.find(s=>t>=s.start&&t<s.end)?.index
    scene.reaction=shots.find(s=>t>=s.start&&t<s.end)
    draw(order,t,event,scene)
    if(t-lastHud>=.1||previous!==event||(!finished&&lead.progress===1)){

@@ -2,15 +2,31 @@
 const bind=chimpModel.bones
 const boneIndex=new Map(Object.keys(bind).map((name,i)=>[name,i]))
 const jointCount=boneIndex.size
+// Air time, peak height and signed turns for each victory leap.
+const victoryLeaps=[[1.55,.66,.56,0],[2.48,.74,.71,1],[3.52,.58,.45,0],[4.38,.82,.86,-1]]
+function victoryPose(age){
+ let jump=0,spin=0,crouch=0
+ if(!reducedMotion.matches)for(const [start,duration,height,turns] of victoryLeaps){
+  const u=(age-start)/duration
+  if(u>=0&&u<=1){
+   jump=4*height*u*(1-u)
+   spin=turns*Math.PI*2*u
+  }
+  const step=age<start?start-age:age-start-duration
+  if(step>0&&step<.24)crouch=Math.max(crouch,Math.sin(Math.PI*step/.24)*.14)
+ }
+ return {jump,spin,crouch}
+}
 function chimpGait(buffer,row,distance,seed,drive,upright=0,action='',age=0,fall=null){
  const down=fall?.down??0
  drive*=1-down
  upright*=1-down
  const ramp=(from,to)=>Math.min(1,Math.max(0,(age-from)/(to-from)))
  const win=action==='victory'
- const stand=win?ramp(0,.72):0
- const salute=win?ramp(2.3,3.05):0
- const pump=salute*(1-ramp(4.8,5.5))*Math.sin((age-3)*7)
+ const pose=win?victoryPose(age):null
+ const stand=win?ramp(0,.46):0
+ const salute=win?ramp(1.31,1.68):0
+ const pump=salute*(1-ramp(5.12,5.55))*Math.sin((age-1.5)*13)
  upright=Math.max(upright,stand)
  const liftArm=ramp(.12,.72)*(1-ramp(1.6,2.05))
  const grab=action==='brain'||action==='phone'
@@ -19,7 +35,7 @@ function chimpGait(buffer,row,distance,seed,drive,upright=0,action='',age=0,fall
  const base=row*jointCount*12
  const stride=3.55,cycle=distance/stride+seed*.317
  const beat=cycle*Math.PI*2
- const hipY=.421+.033*drive*Math.sin(beat+1.1)*(1-upright)+upright*(.154+.054*drive*Math.sin(beat)**2)+pump*.033
+ const hipY=.421+.033*drive*Math.sin(beat+1.1)*(1-upright)+upright*(.154+.054*drive*Math.sin(beat)**2)-(pose?.crouch??0)
  const tilt=1.225+.065*drive*Math.sin(beat-.6)-upright*(1.1-.19*drive)
  const hipZ=-.25+.17*upright
  const hip=bind.L_hip
@@ -56,6 +72,10 @@ function chimpGait(buffer,row,distance,seed,drive,upright=0,action='',age=0,fall
   const lift=Math.sin(Math.PI*swing)**2*drive
   let endY=(front?.128:.071)+(front?.23:.177)*lift
   let endZ=(front?.205:hipZ)+path*drive
+  if(!front&&pose?.jump){
+   endY+=.28*pose.jump
+   endZ+=(side==='L_'?.32:-.32)*pose.jump
+  }
   if(fall){
    endY+=((fall.roll?.32:front?start[1]+.24:.27)-endY)*fall.down
    endZ+=((fall.roll?0:front?start[2]+.77:-.85)-endZ)*fall.down
@@ -74,10 +94,10 @@ function chimpGait(buffer,row,distance,seed,drive,upright=0,action='',age=0,fall
    endZ+=(z-endZ)*liftArm
   }
   if(front&&win){
-   const thump=.5+.5*Math.cos((age-.75)*Math.PI*4)*(side==='L_'?1:-1)
-   const reach=ramp(.36,.83)
-   const y=start[1]-.12+.085*thump
-   const z=start[2]+.19+.29*thump
+   const thump=.5+.5*Math.cos((age-.45)*Math.PI*6)*(side==='L_'?1:-1)
+   const reach=ramp(.12,.44)
+   const y=start[1]-.15+.22*thump
+   const z=start[2]+.13+.44*thump
    const sweep=salute*Math.PI/2
    endY+=reach*(y+(.615+.04*pump+start[1]-y)*Math.sin(sweep)-endY)
    endZ+=reach*(start[2]+(z-start[2])*Math.cos(sweep)+.14*salute-endZ)
@@ -101,7 +121,7 @@ function chimpGait(buffer,row,distance,seed,drive,upright=0,action='',age=0,fall
    set(keys[2],tip,.1-.38*lift-.55*upright-2.6*salute,0,.61+.39*upright)
    if(win){
     // Rotate the entire arm about the animated shoulder for the V pose.
-    const a=(side==='L_'?-1:1)*(.65+.14*pump)*salute
+    const a=((side==='L_'?-1:1)*.88+.76*pump)*salute
     const cos=Math.cos(a),sin=Math.sin(a)
     for(const key of keys){
      const index=base+12*boneIndex.get(key)
@@ -124,6 +144,17 @@ function chimpGait(buffer,row,distance,seed,drive,upright=0,action='',age=0,fall
  }
  limb('L_',false,0);limb('R_',false,.87-.37*upright)
  limb('L_',true,.55);limb('R_',true,.42)
+ if(pose?.jump){
+  const c=Math.cos(pose.spin),s=Math.sin(pose.spin)
+  for(let i=base;i<base+jointCount*12;i+=12){
+   for(let j=i;j<i+4;j++){
+    const x=buffer[j],z=buffer[j+8]
+    buffer[j]=c*x+s*z
+    buffer[j+8]=c*z-s*x
+   }
+   buffer[i+7]+=pose.jump
+  }
+ }
  if(fall){
   // Rotate the posed skeleton together with the headwear, then ground its lowest joint.
   const c=Math.cos(fall.angle),s=Math.sin(fall.angle)
