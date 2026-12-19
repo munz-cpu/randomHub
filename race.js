@@ -346,6 +346,7 @@ function startRace(){
   go.textContent='경주 진행 중…'
   $('.stadium').scrollIntoView({block:'center',behavior:reducedMotion.matches?'instant':'smooth'})
   const events=planRace(runners)
+  const shots=reactionShots(runners)
   const playItems=itemAudioTimeline()
   let previous=null,pass=null
   board.replaceChildren()
@@ -421,6 +422,7 @@ function startRace(){
    }
    lastLead=lead
    if(pass&&pass.to===lead&&t-pass.start<.86)scene.pass=pass
+   scene.reaction=shots.find(s=>t>=s.start&&t<s.end)
    draw(order,t,event,scene)
    if(t-lastHud>=.1||previous!==event||(!finished&&lead.progress===1)){
     lastHud=t

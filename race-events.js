@@ -28,6 +28,38 @@ function fallPose(r,t){
  return {down,roll,angle,bounce,jump:f.height*(1-smooth(age/.32)),label:left<.58?'기상':roll&&turn<1?'구르기':'넘어짐'}
 }
 // Simulate in fixed steps so camera frame rate never affects the finishing order.
+function registerImpact(r,hit,start,release){
+ if(hit.reaction)return
+ const reaction={start,release,end:release+1.6}
+ hit.reaction=reaction
+ r.reactions.push(reaction)
+}
+function reactionAt(r,t){
+ return r.reactions?.findLast(a=>a.start<=t&&t<a.end)
+}
+// Reserve a continuous shot through the first burst of acceleration.
+function reactionShots(runners){
+ const hits=runners.flatMap(r=>r.reactions.map(a=>({...a,runner:r})))
+ hits.sort((a,b)=>a.start-b.start)
+ const shots=[]
+ for(const hit of hits){
+  const last=shots.at(-1)
+  // Nearby simultaneous hits share a shot instead of cutting on every projectile.
+  if(last&&hit.start-last.impact<.5&&last.group.length<3){
+   const dx=(distanceAt(last.runner,hit.start)-distanceAt(hit.runner,hit.start))*course
+   const dz=(last.runner.lane-hit.runner.lane)*1.65
+   if(Math.hypot(dx,dz)<7){
+    last.group.push(hit.runner)
+    last.end=Math.max(last.end,hit.release+.8)
+    continue
+   }
+  }
+  const start=Math.max(hit.start-.16,last?.end??0)
+  if(start>hit.end-.68)continue
+  shots.push({runner:hit.runner,group:[hit.runner],impact:hit.start,start,end:Math.min(hit.end,Math.max(start+.8,hit.release+.94))})
+ }
+ return shots
+}
 function planRace(runners){
  const events=[],bag=[]
  const layout=newCourse()
@@ -35,7 +67,7 @@ function planRace(runners){
  for(const r of runners){
   r.layout=layout
   r.form=Object.fromEntries(layout.map(s=>[s.id,Array.from({length:6},()=>Math.random())]))
-  r.falls=[];r.samples=[0];r.rank=0;r.progress=0;r.end=Infinity;r.evolveAt=Infinity
+  r.reactions=[];r.falls=[];r.samples=[0];r.rank=0;r.progress=0;r.end=Infinity;r.evolveAt=Infinity
   r.speed=10;r.pace=10;r.meters=0;r.skill=null
  }
  prepareItems(runners,layout)
@@ -73,10 +105,15 @@ function planRace(runners){
    if(r.end!==Infinity)continue
    if(step%20===0)r.pace=8.4+Math.random()*3.2
    const boost=active?skillSpeed(active,r,now):0
+   const reaction=r.reactions.at(-1)
+   const angry=reaction&&now>=reaction.release&&now<reaction.end
+   const surge=angry?5.5*Math.min(1,(reaction.end-now)/.42):0
    const gap=step-r.meters
    const terrain=courseMotion(r,r.meters)
-   const speed=r.pace+r.itemSpeed+Math.max(-1.4,Math.min(1.7,gap*.075))+boost+(now>=r.evolveAt?.35:0)+(terrain?.speed??0)
-   r.speed+=(speed-r.speed)*.32
+   const speed=r.pace+r.itemSpeed+surge+Math.max(-1.4,Math.min(1.7,gap*.075))+boost+(now>=r.evolveAt?.35:0)+(terrain?.speed??0)
+   // A hit remains visible even during a speed pad or a self boost.
+   const stunned=reaction&&now<reaction.release
+   r.speed+=((stunned?Math.min(speed,r.pace*.65):speed)-r.speed)*(stunned?.52:.32)
    let fall=r.falls.at(-1)
    if(!r.safe&&terrain?.trip!=null&&fall?.key!==terrain.trip&&(!fall||now>=fall.end+1)){
     const roll=Math.random()<.48
@@ -157,7 +194,11 @@ function affected(e,r,age){
 }
 function skillSpeed(e,r,t){
  const a=t-e.start
- if(r!==e.actor)return affected(e,r,a)?.amount??0
+ if(r!==e.actor){
+  const hit=affected(e,r,a)
+  if(hit?.amount<0)registerImpact(r,hit,e.start+hit.land,e.start+hit.land+1.35)
+  return hit?.amount??0
+ }
  switch(e.id){
   case 'brain':return a<1.18?-2:a<3.95?9:0
   case 'panic':return a<1.35?9:a<2.25?1:5

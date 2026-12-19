@@ -23,7 +23,7 @@ const reelSteps=[0,.12,.24,.36,.49,.63,.79,.98,1.21,1.48]
 const reelDuration=1.84
 function itemFrame(r,t){
  const item=r.items?.find(i=>t>=i.pick&&t<i.end)
- const hit=r.incoming?.find(i=>t>=i.land&&t<i.end&&!i.blocked)
+ const hit=r.incoming?.find(i=>t>=i.land&&t<i.end&&t<(i.blockedAt??Infinity))
  if(hit)return '피격'
  if(!item)return ''
  if(t<item.reveal)return '?'
@@ -87,7 +87,16 @@ function stepItems(runners,now){
   const id=a&&now>=a.use&&now<a.end?a.id:null
   const hit=r.incoming.at(-1)
   const struck=hit&&now>=hit.land&&now<hit.end
-  if(struck&&(id==='shield'||id==='tonic'))hit.blocked=true
+  if(struck&&!hit.blocked){
+   if(id==='shield'||id==='tonic'){
+    hit.blocked=true
+    hit.blockedAt=now
+    if(hit.reaction){
+     hit.reaction.release=now
+     hit.reaction.end=now+1.6
+    }
+   }else registerImpact(r,hit,hit.land,hit.end)
+  }
   r.safe=id==='shield'||id==='boots'
   let speed=0
   switch(id){
@@ -184,7 +193,7 @@ function drawItems(draw,order,lane,x,focus,t){
   const impact=r.incoming.find(h=>t>=h.land&&t<h.land+.45)
   if(impact&&Math.abs(p-x)<25){
    const f=(t-impact.land)/.45
-   draw(impact.blocked?'guard':raceItems[impact.id][2],[p+.2-f,.76+f,z+.35],f*5,1-f,t)
+   draw(t>=impact.blockedAt?'guard':raceItems[impact.id][2],[p+.2-f,.76+f,z+.35],f*5,1-f,t)
   }
   for(const a of r.items){
    if(Math.abs(a.x-x)<35&&Math.abs(z-focus)<14&&t<a.pick+.24){
@@ -197,7 +206,7 @@ function drawItems(draw,order,lane,x,focus,t){
     const px=a.launch+(a.target.progress*course-a.launch)*u
     if(Math.abs(px-x)<30)draw(raceItems[a.id][2],[px,.8+6*u*(1-u),z+(lane(a.target)-z)*u],u*9,.89,t*4)
    }else if(Math.abs(p-x)<25&&Math.abs(z-focus)<14){
-    const hit=r.incoming.find(h=>h.land<=t&&h.end>t&&!h.blocked)
+    const hit=r.incoming.find(h=>h.land<=t&&h.end>t&&t<(h.blockedAt??Infinity))
     if(a.id==='shield'||a.id==='boots'){
      const angle=t*5
      draw('guard',[p+.62*Math.cos(angle),.45,z+.62*Math.sin(angle)],0,1,angle)

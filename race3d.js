@@ -80,7 +80,9 @@ void main(){
   color=vec4(base*(.82+.35*light)+.085*rim,1.);
   return;
  }
- color=vec4(base*(.97+light*.79)+vec3(.24,.36,.55)*rim+.04*light+vec3(1.,.56,.06)*(buff.x*.85+buff.y*.34)*rim,1.);
+ color=vec4(base*(.97+light*.79)+vec3(.24,.36,.55)*rim+.04*light+vec3(1.,.56,.06)*(buff.x*.85+max(buff.y,0.)*.34)*rim,1.);
+ float rage=max(0.,-buff.y);
+ color.rgb=mix(color.rgb,vec3(.66+.42*light+.34*rim,.035,.012)+base*.37,rage);
 }`
 const stadiumFragment=`
 in vec2 screen;
@@ -273,17 +275,18 @@ function createBroadcast(track){
   const age=event?t-event.start:0
   const automatic=mode.value==='auto'&&!reducedMotion.matches
   const portrait=automatic&&scene?.portrait
-  const close=!portrait&&event&&mode.value==='auto'&&!reducedMotion.matches&&age<3.15
+  const victim=automatic&&!opening&&!finish&&!portrait&&scene?.reaction?.runner
+  const close=!victim&&!portrait&&event&&mode.value==='auto'&&!reducedMotion.matches&&age<3.15
   // Hold a particular runner for the entire shot even as places change.
   const elapsed=scene?.elapsed??-1,slot=Math.floor(elapsed/14)
-  const pack=automatic&&!opening&&!finish&&!portrait&&!close&&n>1&&elapsed%14>=9&&x<course-80
+  const pack=!victim&&automatic&&!opening&&!finish&&!portrait&&!close&&n>1&&elapsed%14>=9&&x<course-80
   if(!pack)packSlot=-1
   else if(slot!==packSlot){
    packSlot=slot
    packRunner=order[slot%3===2?Math.floor(n/2):n-1]
   }
   const aerial=pack&&slot%3===1
-  const subject=portrait?portrait.runner:locked?selected:close?event.actor:pack?packRunner:lead
+  const subject=victim|| (portrait?portrait.runner:locked?selected:close?event.actor:pack?packRunner:lead)
   const rise=r=>Math.min(1,Math.max(0,(t-(r?.evolveAt??Infinity))/.55))
   const lane=r=>(r.lane-(n+1)/2)*1.65
   const target=t<=0||!lead?0:lane(lead)
@@ -354,14 +357,32 @@ function createBroadcast(track){
    const side=portrait.beat===4?0:portrait.beat%2?-.22:.22
    offsetCam=[2.58-.23*portrait.phase,.02,side]
   }
+  if(victim){
+   const reaction=reactionAt(victim,t)
+   const push=reaction?eased((t-reaction.release)/.56):0
+   center[0]=victim.progress*course+.1
+   center[1]=.73+.24*rise(victim)
+   center[2]=lane(victim)
+   offsetCam=[2.62+push,.65,1.45+push*.72].map(v=>v*zoom)
+   const group=scene.reaction.group
+   if(group.length>1){
+    const xs=group.map(r=>r.progress*course),zs=group.map(lane)
+    const dx=Math.max(...xs)-Math.min(...xs),dz=Math.max(...zs)-Math.min(...zs)
+    const spread=Math.min(11,Math.hypot(dx,dz))
+    center[0]=Math.min(...xs)+dx/2
+    center[2]=Math.min(...zs)+dz/2
+    offsetCam=[3+spread*.28,1.4+spread*.62,2+spread*.62].map(v=>v*zoom)
+   }
+   shot=push?'RAGE':'IMPACT'
+  }
   const viewX=center[0]
   const section=lead?.layout?.find(s=>viewX>=s.start-42&&viewX<=s.start+162)
-  if(section&&!pack&&!portrait&&!opening&&!finish&&!close&&!wide&&mode.value==='auto'){
+  if(section&&!victim&&!pack&&!portrait&&!opening&&!finish&&!close&&!wide&&mode.value==='auto'){
    offsetCam=[2.6,2.25,6.2]
    center[1]=section.height>1.5?1.68:.92
    if(section.height>1.5)offsetCam=[3,2.45,7.3]
   }
-  if(locked||close)center[1]+=fallPose(subject,t)?.jump??courseMotion(subject,viewX,t)?.jump??0
+  if((victim&&scene.reaction.group.length===1)||locked||close)center[1]+=fallPose(subject,t)?.jump??courseMotion(subject,viewX,t)?.jump??0
   if(close&&['brain','phone'].includes(event.id))center[1]+=.36
   if(close&&['panic','parcel','heart'].includes(event.id))center[1]=.8
   if(close&&event.hits.length){
@@ -464,15 +485,16 @@ function createBroadcast(track){
    const v=h/2-dot(d,upDir)*lens*h/(2*depth)
    if(r!==portrait?.runner&&(v>h+30||v< -h*.8))continue
    const power=t<0?0:Math.min(1,t*6,1-braking(r)**3)
-   const hit=event&&affected(event,r,age)
+   const reaction=reactionAt(r,t)
+   const rage=reaction&&t>=reaction.release?Math.min(1,(t-reaction.release)*9,(reaction.end-t)*4):0
    const action=victory>=0&&r===lead?'victory':event?.actor===r?event.id:''
    const base=count*jointCount*12
    const stride=power*(1-.75*(motion?.slide??0))*(1-.66*Math.min(1,jump))
    chimpGait(palette,count,p,r.lane,stride,rise(r),fall?'':action,action==='victory'?victory:age,fall)
    if(jump)for(let j=base+7;j<base+jointCount*12;j+=12)palette[j]+=jump
-   if(!fall&&hit?.amount<0&&!reducedMotion.matches){
+   if(!fall&&reaction&&t-reaction.start<.72&&!reducedMotion.matches){
     // Recoil the whole rig around the feet, keeping the runner in its lane.
-    const elapsed=age-hit.land
+    const elapsed=t-reaction.start
     const angle=.42*Math.sin(elapsed*14)*Math.exp(-elapsed*3)
     const c=Math.cos(angle),s=Math.sin(angle)
     for(let i=base;i<base+jointCount*12;i+=12){
@@ -494,14 +516,21 @@ function createBroadcast(track){
     anchors.set(r,{hand:jointPoint('R_wrist'),head:jointPoint('head'),hip:jointPoint('pelvis')})
    }
    const cap=r.hat.id
-   rows.set([p,z,2*cap+(action?1:0),rise(r)],count++*4)
+   rows.set([p,z,2*cap+(action?1:0),rage?-rage:rise(r)],count++*4)
    let body=null
    if(scene?.pass&&(r===scene.pass.from||r===scene.pass.to)){
     const point=minus([p,.47+.24*rise(r)+jump,z],eye)
     const scale=lens*h/(2*dot(point,forward))
     body=[w/2+dot(point,rightDir)*scale,h/2-dot(point,upDir)*scale]
    }
-   labels.push({r,u,v,fall,body})
+   let mark=null
+   if(reaction){
+    const j=base+boneIndex.get('head')*12,point=[...bind.head,1]
+    const [dx,dy,dz]=[0,4,8].map(k=>dot(point,palette.subarray(j+k,j+k+4)))
+    const rel=minus([p+dz,dy,z-dx],eye),scale=lens*h/(2*dot(rel,forward))
+    mark={x:w/2+dot(rel,rightDir)*scale,y:h/2-dot(rel,upDir)*scale,scale,reaction}
+   }
+   labels.push({r,u,v,fall,body,mark})
   }
   gl.bindVertexArray(mesh)
   gl.bindBuffer(gl.ARRAY_BUFFER,instances)
@@ -548,7 +577,7 @@ function createBroadcast(track){
   }
   const boxes=[]
   for(const {r,u,v,fall} of labels){
-   if(close||opening||(locked?r!==selected:finish))continue
+   if(victim||close||opening||(locked?r!==selected:finish))continue
    const first=t>0&&r===lead
    const item=itemFrame(r,t)
    const text=(fall?fall.label+' ':item?item+' ':rise(r)===1?'진화 ':'')+(first?'1위  ':'')+r.lane+' · '+r.name
@@ -563,7 +592,10 @@ function createBroadcast(track){
    ctx.fillStyle=first||locked?'#181827':'white'
    ctx.fillText(text,u,y+4,length-12)
   }
-  if(scene?.pass&&!finish&&!event&&!reducedMotion.matches){
+  if(!finish&&!opening)for(const {r,mark} of labels){
+   if(mark)drawReaction(ctx,mark,t,(r===victim&&scene.reaction.group.length===1)||r===selected,r.name,w,h)
+  }
+  if(!victim&&scene?.pass&&!finish&&!event&&!reducedMotion.matches){
    const pair=labels.filter(label=>label.body).map(label=>label.body)
    if(pair.length===2&&pair.every(([x,y])=>x>0&&x<w&&y>0&&y<h)){
     const [[ax,ay],[bx,by]]=pair
@@ -620,7 +652,7 @@ function createBroadcast(track){
   ctx.fillStyle='#091325df'
   ctx.fillRect(12,h-37,184,26)
   ctx.fillStyle='#ffda58'
-  const distance=locked?Math.min(course,viewX):pack&&!aerial?subject.progress*course:x
+  const distance=victim?victim.progress*course:locked?Math.min(course,viewX):pack&&!aerial?subject.progress*course:x
   ctx.fillText(shot+'   /   '+Math.floor(distance)+' m',104,h-19)
   ctx.fillRect(0,h-4,w*distance/course,4)
   if(section&&!event&&viewX>section.start-24&&viewX<section.start+120){
@@ -634,10 +666,69 @@ function createBroadcast(track){
    ctx.font='13px sans-serif'
    ctx.fillText(viewX<section.start?Math.ceil(section.start-viewX)+'m 앞':section.hint,24,55)
   }
-  if(event&&(!locked||event.actor===selected))drawSkill(ctx,w,h,event,age,close)
+  if(!victim&&event&&(!locked||event.actor===selected))drawSkill(ctx,w,h,event,age,close)
  }
  return draw
 }
 
 
 
+
+// Project the impact and anger marks at the animated head, including jumps.
+function drawReaction(ctx,mark,t,featured,name,w,h){
+ const {x,y,scale,reaction}=mark
+ const age=t-reaction.start,angry=t>=reaction.release
+ const size=Math.max(10,Math.min(32,scale*.14))
+ const side=x>w*.57?-1:1
+ const px=x+side*size*1.95,py=Math.max(size+5,y-size*1.55)
+ ctx.save()
+ ctx.globalAlpha=Math.min(1,(reaction.end-t)*4)
+ ctx.lineJoin='round'
+ ctx.lineCap='round'
+ if(featured){
+  ctx.font='900 '+Math.min(20,w*.043)+'px sans-serif'
+  ctx.textAlign='center'
+  ctx.strokeStyle='#240d0a'
+  ctx.fillStyle=angry?'#ff7355':'#ffe762'
+  ctx.lineWidth=5
+  const label=name+(angry?'  분노 질주!':'  피격!')
+  ctx.strokeText(label,w/2,h-52,w*.55)
+  ctx.fillText(label,w/2,h-52,w*.55)
+ }
+ ctx.translate(px,py)
+ if(angry){
+  const pulse=reducedMotion.matches?1:1+.14*Math.sin((t-reaction.release)*15)
+  ctx.scale(size*pulse,size*pulse)
+  ctx.rotate(.22)
+  ctx.beginPath()
+  for(let i=0;i<4;i++){
+   ctx.moveTo(.15,-.85)
+   ctx.quadraticCurveTo(.19,-.19,.85,-.15)
+   ctx.rotate(Math.PI/2)
+  }
+  ctx.strokeStyle='white'
+  ctx.lineWidth=.32
+  ctx.stroke()
+  ctx.strokeStyle='#ff2016'
+  ctx.lineWidth=.2
+  ctx.stroke()
+ }else{
+  const radius=size*(reducedMotion.matches?1:1+.65*Math.exp(-age*9))
+  ctx.beginPath()
+  for(let i=0;i<16;i++){
+   const a=i*Math.PI/8,d=radius*(i%2?.48:1)
+   ctx.lineTo(Math.cos(a)*d,Math.sin(a)*d)
+  }
+  ctx.closePath()
+  ctx.fillStyle='#ffe55b'
+  ctx.strokeStyle='#902213'
+  ctx.lineWidth=2
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle='#551511'
+  ctx.font='italic 1000 '+size+'px sans-serif'
+  ctx.textAlign='center'
+  ctx.fillText('!',0,size*.35)
+ }
+ ctx.restore()
+}
