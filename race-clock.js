@@ -8,7 +8,16 @@ function racePace(fraction){
  const u=Math.max(0,Math.min(1,(fraction-sprintStart)/span))
  return fraction+gain*(span*u*u*u*(1-u/2)+Math.max(0,fraction-sprintEnd))
 }
+// Five attacks immediately before the finish vocal, in soundtrack seconds.
+const finishBeats=[254.91,255.38,255.83,256.06,256.30]
 function raceClock(song,runners){
+ const cast=[],pool=[]
+ for(const beat of finishBeats){
+  if(!pool.length)pool.push(...runners)
+  let i=rand(pool.length)
+  if(pool.length>1&&pool[i]===cast.at(-1))i=(i+1)%pool.length
+  cast.push(pool.splice(i,1)[0])
+ }
  const first=Math.min(...runners.map(r=>r.end))
  const rate=first/(raceSeconds*racePace(1))
  const finalRate=rate*(1+gain)
@@ -64,7 +73,10 @@ function raceClock(song,runners){
   }
   const t=since>=0?first+(elapsed-raceSeconds)*finalRate:
    racePace(elapsed/raceSeconds)*raceSeconds*rate
-  return {elapsed,t,since,mono,finalRate,intro:elapsed<0?source:null}
+  const beat=since<0?finishBeats.findLastIndex(at=>source>=at):-1
+  const portrait=beat<0?null:{runner:cast[beat],beat,
+   phase:(source-finishBeats[beat])/((finishBeats[beat+1]??finishCue)-finishBeats[beat])}
+  return {elapsed,t,since,mono,finalRate,portrait,intro:elapsed<0?source:null}
  }
  clock.skipIntro=()=>{
   if(source>=introSeconds||song.currentTime>=introSeconds)return

@@ -227,6 +227,7 @@ function createBroadcast(track){
  const norm=a=>a.map(v=>v/Math.hypot(...a))
  const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0)
  const minus=(a,b)=>a.map((v,i)=>v-b[i])
+ let packRunner,packSlot=-1
  let focus=0,last=0,current=[],time=-4,active,scene
  const mode=track.querySelector('select')
  const locations=new Map()
@@ -270,8 +271,19 @@ function createBroadcast(track){
    return r.finishSpeed*(r.stopAt-r.end)*(1-(1-u)**3)/3
   }
   const age=event?t-event.start:0
-  const close=event&&mode.value==='auto'&&!reducedMotion.matches&&age<3.15
-  const subject=locked?selected:close?event.actor:lead
+  const automatic=mode.value==='auto'&&!reducedMotion.matches
+  const portrait=automatic&&scene?.portrait
+  const close=!portrait&&event&&mode.value==='auto'&&!reducedMotion.matches&&age<3.15
+  // Hold a particular runner for the entire shot even as places change.
+  const elapsed=scene?.elapsed??-1,slot=Math.floor(elapsed/14)
+  const pack=automatic&&!opening&&!finish&&!portrait&&!close&&n>1&&elapsed%14>=9&&x<course-80
+  if(!pack)packSlot=-1
+  else if(slot!==packSlot){
+   packSlot=slot
+   packRunner=order[slot%3===2?Math.floor(n/2):n-1]
+  }
+  const aerial=pack&&slot%3===1
+  const subject=portrait?portrait.runner:locked?selected:close?event.actor:pack?packRunner:lead
   const rise=r=>Math.min(1,Math.max(0,(t-(r?.evolveAt??Infinity))/.55))
   const lane=r=>(r.lane-(n+1)/2)*1.65
   const target=t<=0||!lead?0:lane(lead)
@@ -314,9 +326,37 @@ function createBroadcast(track){
    offsetCam=[2.1,1.35,3.6].map(v=>v*zoom)
    shot='LANE '+selected.lane
   }
+  if(pack){
+   const tail=order[n-1].progress*course
+   if(aerial){
+    // Fit the full length and width of the field on screen.
+    const radius=Math.max(9,n*1.25,(x-tail+7)*h/w*1.55)
+    center[0]=(x+tail)/2
+    center[2]=0
+    offsetCam=[-.12*radius,radius,.54*radius]
+    shot='FIELD'
+   }else{
+    center[0]=subject.progress*course+.65
+    center[2]=lane(subject)*.88
+    center[1]=1.05
+    offsetCam=[-6.5,4.1,3.6].map(v=>v*zoom)
+    shot=slot%3===2?'MID PACK':'CHASE'
+   }
+  }
+  if(portrait){
+   // Track the animated head, including the upright gait, without moving the race clock.
+   const p=subject.progress*course
+   chimpGait(palette,0,p,subject.lane,1,rise(subject))
+   const j=boneIndex.get('head')*12,point=[...bind.head,1]
+   center[0]=p+dot(point,palette.subarray(j+8,j+12))
+   center[1]=dot(point,palette.subarray(j+4,j+8))+.025
+   center[2]=lane(subject)
+   const side=portrait.beat===4?0:portrait.beat%2?-.22:.22
+   offsetCam=[2.58-.23*portrait.phase,.02,side]
+  }
   const viewX=center[0]
   const section=lead?.layout?.find(s=>viewX>=s.start-42&&viewX<=s.start+162)
-  if(section&&!opening&&!finish&&!close&&!wide&&mode.value==='auto'){
+  if(section&&!pack&&!portrait&&!opening&&!finish&&!close&&!wide&&mode.value==='auto'){
    offsetCam=[2.6,2.25,6.2]
    center[1]=section.height>1.5?1.68:.92
    if(section.height>1.5)offsetCam=[3,2.45,7.3]
@@ -395,7 +435,7 @@ function createBroadcast(track){
   const eye=center.map((v,i)=>v+offsetCam[i])
   const forward=norm(minus(center,eye)),rightDir=norm([-forward[2],0,forward[0]])
   const upDir=[-rightDir[2]*forward[1],rightDir[2]*forward[0]-rightDir[0]*forward[2],rightDir[0]*forward[1]]
-  const lens=2.18
+  const lens=portrait?6.7+portrait.beat*.63:2.18
   function use(p){
    gl.useProgram(p)
    const loc=k=>location(p,k)
@@ -422,7 +462,7 @@ function createBroadcast(track){
    if(depth<1.55||Math.abs(dot(d,rightDir))>depth*w/h/lens+1)continue
    const u=w/2+dot(d,rightDir)*lens*h/(2*depth)
    const v=h/2-dot(d,upDir)*lens*h/(2*depth)
-   if(v>h+30||v< -h*.8)continue
+   if(r!==portrait?.runner&&(v>h+30||v< -h*.8))continue
    const power=t<0?0:Math.min(1,t*6,1-braking(r)**3)
    const hit=event&&affected(event,r,age)
    const action=victory>=0&&r===lead?'victory':event?.actor===r?event.id:''
@@ -493,6 +533,12 @@ function createBroadcast(track){
 
   ctx.textAlign='center'
   ctx.font='bold 13px Arial, sans-serif'
+  if(portrait){
+   ctx.fillStyle='#000'
+   ctx.fillRect(0,0,w,h*.095)
+   ctx.fillRect(0,h*.905,w,h*.095)
+   return
+  }
   const boxes=[]
   for(const {r,u,v,fall} of labels){
    if(close||opening||(locked?r!==selected:finish))continue
@@ -547,7 +593,7 @@ function createBroadcast(track){
   ctx.fillStyle='#091325df'
   ctx.fillRect(12,h-37,184,26)
   ctx.fillStyle='#ffda58'
-  const distance=locked?Math.min(course,viewX):x
+  const distance=locked?Math.min(course,viewX):pack&&!aerial?subject.progress*course:x
   ctx.fillText(shot+'   /   '+Math.floor(distance)+' m',104,h-19)
   ctx.fillRect(0,h-4,w*distance/course,4)
   if(section&&!event&&viewX>section.start-24&&viewX<section.start+120){
