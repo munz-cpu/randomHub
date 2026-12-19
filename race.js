@@ -34,6 +34,7 @@ function startRace(){
  let runners=[],audio,enabled=localStorage.getItem('rh-sfx')!=='off'
  const skip=$('#skipIntro')
  const decoded=new Map()
+ let effectBus
  let currentVoice,voiceToken=0,duck=1
  function stopVoice(){
   voiceToken++
@@ -85,6 +86,7 @@ function startRace(){
   $('#sound').setAttribute('aria-pressed',String(enabled))
   $('#sound').textContent=enabled?'효과음 끄기':'효과음 켜기'
   if(!enabled)stopVoice()
+  if(effectBus)effectBus.gain.value=enabled?1:0
  }
  syncSound()
  const ost=$('#ost'),music=$('#music')
@@ -134,25 +136,14 @@ function startRace(){
  function updateRanks(order,t,finished,event){
   if(t>=0&&t-lastUpdate<.12&&finished!==order.length)return
   lastUpdate=t
-  $('#finishCount').textContent=finished+' / '+order.length+' 완주'
   const animate=t>=0&&!standings.hidden&&!reducedMotion.matches&&order.length<=40&&order.some((r,i)=>list.children[i]!==r.row)
   const heights=animate?order.map(r=>r.row.offsetTop):[]
   order.forEach((r,i)=>{
    const row=r.row
    if(list.children[i]!==row)list.insertBefore(row,list.children[i])
-   const [place,name,status,metric]=row.children
+   const [place]=row.children
    const rank=String(i+1)
    if(place.textContent!==rank)place.textContent=rank
-   const hit=event&&affected(event,r,t-event.start)
-   const badge=fallPose(r,t)?.label||itemFrame(r,t)||(hit?(hit.amount<0?'감속':'가속'):event?.actor===r?'발동':t>=r.evolveAt?'진화':'')
-   if(status.textContent!==badge){
-    status.textContent=badge
-    status.className=badge.startsWith('◆')?'using':badge.startsWith('◇')?'holding':''
-    status.title=badge.startsWith('◆')?'아이템 사용 중':badge.startsWith('◇')?'아이템 보유 중':''
-   }
-   const value=r.rank?r.record.toFixed(3)+'s':t<0?'대기':Math.floor(r.progress*course)+'m'
-   if(metric.textContent!==value)metric.textContent=value
-   row.classList.toggle('done',!!r.rank)
    row.classList.toggle('boost',event?.actor===r)
   })
   if(animate)order.forEach((r,i)=>{
@@ -199,6 +190,81 @@ function startRace(){
   osc.connect(gain).connect(audio.destination)
   osc.start(t);osc.stop(t+len)
  }
+ function effectNote(from,to,delay,length,type='sine'){
+  if(!enabled||!audio)return
+  if(!effectBus){
+   effectBus=audio.createGain()
+   effectBus.connect(audio.destination)
+  }
+  const osc=audio.createOscillator(),gain=audio.createGain(),at=audio.currentTime+delay
+  osc.type=type
+  osc.frequency.setValueAtTime(from,at)
+  osc.frequency.exponentialRampToValueAtTime(to,at+length)
+  gain.gain.setValueAtTime(.0001,at)
+  gain.gain.exponentialRampToValueAtTime(.105,at+.008)
+  gain.gain.exponentialRampToValueAtTime(.0001,at+length)
+  osc.connect(gain).connect(effectBus)
+  osc.start(at)
+  osc.stop(at+length)
+ }
+ function skillSound(id){
+  // Frequency sweeps, start offsets and durations for each skill.
+  const scores={
+   brain:[[360,1400,.52,.16],[950,220,.72,.42]],
+   panic:[[880,440,0,.19],[880,440,.24,.19],[120,53,1.2,.3]],
+   gas:[[154,47,.9,.55],[118,44,1.12,.41]],
+   phone:[[790,790,0,.15],[988,988,.16,.15],[790,790,.42,.15],[988,988,.58,.15]],
+   bus:[[220,220,.2,.46],[277,277,.2,.46],[196,146,.76,.65]],
+   office:[[440,880,.3,.17],[660,1320,.52,.22],[880,1760,.78,.25]],
+   wifi:[[1047,1047,.1,.11],[523,523,.31,.13],[262,131,.68,.45]],
+   heart:[[523,523,.25,.28],[659,659,.48,.3],[784,1047,.72,.5]],
+   sale:[[1319,1319,.1,.3],[1760,1760,.29,.46]],
+   skip:[[185,1480,.58,.39],[1480,370,1.06,.24]],
+   parcel:[[784,784,.18,.38],[587,587,.55,.53],[140,55,1.82,.22]],
+   peel:[[480,1150,1.08,.19],[1250,240,1.3,.34]],
+   evo:[[262,523,0,.44],[392,784,.35,.46],[523,1046,.72,.5],[1046,1568,1.14,.65]]
+  }
+  for(const [from,to,delay,len] of scores[id]??[])
+   effectNote(from,to,delay,len,id==='gas'||id==='bus'?'sawtooth':'triangle')
+ }
+ function itemSound(kind,id){
+  const note=effectNote
+  if(kind==='pick'){
+   for(const [i,hz] of [554,740,932,1109].entries())note(hz,hz*1.08,i*.055,.115,'triangle')
+  }else if(kind==='reveal'){
+   note(988,988,0,.15)
+   note(1480,1480,.075,.24)
+  }else if(raceItems[id][2]){
+   note(720,85,0,.29,'triangle')
+   note(180,55,.06,.23)
+  }else if(['shield','tonic','boots'].includes(id)){
+   note(659,659,0,.32)
+   note(988,1319,.065,.31)
+  }else{
+   note(180,980,0,.31,'triangle')
+   note(370,1470,.07,.27,'triangle')
+  }
+ }
+ function itemAudioTimeline(){
+  const cues=[]
+  for(const r of runners)for(const item of r.items){
+   for(const kind of ['pick','reveal','use'])cues.push({at:item[kind],kind,lane:r.lane,id:item.id})
+  }
+  cues.sort((a,b)=>a.at-b.at)
+  let index=0
+  const next={pick:0,reveal:0,use:0}
+  return t=>{
+   while(index<cues.length&&cues[index].at<=t){
+    const {at,kind,lane,id}=cues[index++]
+    if(!enabled||audio?.state!=='running'||t-at>.35)continue
+    if(camera.value.startsWith('lane:')&&camera.value!=='lane:'+lane)continue
+    // Combine simultaneous pickups and volleys into one audible cue.
+    if(audio.currentTime<next[kind])continue
+    next[kind]=audio.currentTime+(kind==='use'?.29:.54)
+    itemSound(kind,id)
+   }
+  }
+ }
  function prepareAudio(){
   if(!enabled||!window.AudioContext)return
   try{
@@ -217,7 +283,6 @@ function startRace(){
   board.textContent='경주가 끝나면 순위와 기록이 표시됩니다.'
   $('#phase').textContent='READY'
   $('#leaders').textContent=course+' m   /   개인전'
-  $('#commentary').textContent='출발 대기'
   $('time').textContent='0.00 s'
   if(keepHats!==true&&camera.value.startsWith('lane:'))followRunner(null)
   const previous=keepHats===true?runners:[]
@@ -233,9 +298,9 @@ function startRace(){
   list.scrollTop=0
   for(const r of runners){
    const row=document.createElement('li')
-   row.innerHTML='<strong></strong><button type="button"></button><small></small><em></em>'
+   row.innerHTML='<strong></strong><button type="button"></button><small hidden role="img"><i></i></small>'
    row.children[1].onclick=()=>followRunner(r)
-   row.children[1].textContent=r.hat.icon+' '+r.name
+   row.children[1].textContent=r.name
    row.title=r.lane+'번 레인 · '+r.name+' · '+r.hat.name
    list.append(row)
    r.row=row
@@ -281,7 +346,8 @@ function startRace(){
   go.textContent='경주 진행 중…'
   $('.stadium').scrollIntoView({block:'center',behavior:reducedMotion.matches?'instant':'smooth'})
   const events=planRace(runners)
-  let previous=null
+  const playItems=itemAudioTimeline()
+  let previous=null,pass=null
   board.replaceChildren()
   let lastCount=0,lastLead=null,finished=0,lastHud=-1
   prepareAudio()
@@ -314,7 +380,6 @@ function startRace(){
     if(count!==lastCount){
      lastCount=count
      if(count<=3)tone(440)
-     $('#commentary').textContent=count<=3?count:'침팬지 대경주'
      $('#phase').textContent=count<=3?'START':'INTRO'
      $('time').textContent='T − '+count+' s'
     }
@@ -333,11 +398,14 @@ function startRace(){
    }
    const order=[...runners].sort((a,b)=>b.progress-a.progress||(a.progress===1?a.end-b.end:0))
    const lead=order[0]
+   if(!standings.hidden)for(const r of runners)updateReel(r,t)
+   playItems(t)
    const event=events.find(e=>t>=e.start&&t<e.start+4.4)
    if(event&&event!==previous){
     const calls={brain:1,panic:7,gas:5,phone:2,bus:6,office:4,wifi:3,
      heart:9,sale:1,skip:8,parcel:5,peel:4,evo:6}
-    call(calls[event.id])
+    skillSound(event.id)
+    call(calls[event.id],.17)
     lastCheer=t
    }
    if(event&&!event.reacted&&event.hits.some(hit=>hit.amount<0&&affected(event,hit.target,t-event.start))){
@@ -348,15 +416,12 @@ function startRace(){
     call([2,3,9][rand(3)],.14)
     lastCheer=t
    }
-   draw(order,t,event,scene)
-   if(event&&(previous!==event||t-lastHud>=.1)){
-    const place=order.indexOf(event.actor)+1
-    const hits=event.hits.filter(hit=>affected(event,hit.target,t-event.start))
-    $('#commentary').textContent=hits.length?event.actor.name+' → '+hits.map(hit=>hit.target.name).join(', ')+(hits[0].amount<0?' 감속!':' 가속!'):event.actor.name+'  ·  '+event.position+'위 → '+place+'위'
-   }else if(!event&&(previous||lead!==lastLead||t<.4)){
-    $('#commentary').textContent=t<.4?'출발!':lead.name+(lastLead?' 선두 탈환!':' 선두!')
-    lastLead=t<.4?null:lead
+   if(lastLead&&lead!==lastLead&&t>3&&since<0&&!event&&(!pass||t-pass.start>2)){
+    pass={from:lastLead,to:lead,start:t}
    }
+   lastLead=lead
+   if(pass&&pass.to===lead&&t-pass.start<.86)scene.pass=pass
+   draw(order,t,event,scene)
    if(t-lastHud>=.1||previous!==event||(!finished&&lead.progress===1)){
     lastHud=t
     $('#leaders').textContent=order.slice(0,3).map((r,i)=>(i+1)+'위 '+r.name).join('    /    ')
@@ -372,9 +437,6 @@ function startRace(){
      cell.textContent=value;row.append(cell)
     }
     board.append(row)
-    if(finished===1){
-     $('#commentary').textContent='우승  ·  '+r.name
-    }
    }
    updateRanks(order,t,finished,event)
    $('time').textContent=Math.min(elapsed,order.at(-1).record).toFixed(2)+' s'

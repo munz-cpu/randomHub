@@ -22,7 +22,7 @@
  <div class="raceHead"><h1>침팬지 대경주</h1><button id="sound" aria-pressed="false">효과음 켜기</button></div>
  <audio id="ost" preload="auto" src="./Yaya Orchestra - JoJo Steel Ball Run - Full Theme [HQ].mp3"></audio>
  <section class="stadium">
-  <div class="broadcast"><em>CHIMP CUP</em><strong id="commentary">출발 대기</strong><time>0.00 s</time></div>
+  <div class="broadcast"><em>CHIMP CUP</em><time>0.00 s</time></div>
   <div class="raceView">
    <button id="skipIntro" hidden>시네마틱 스킵 <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 2v12l9-6zm10 0h2v12h-2z"/></svg></button>
   <div id="track">
@@ -30,7 +30,6 @@
    <select aria-label="카메라"><option value="auto">자동 중계</option><option value="follow">선두 추적</option><option value="wide">와이드</option></select>
   </div>
   <aside id="standings" aria-label="실시간 순위">
-   <div class="rankHead"><strong>실시간 순위</strong><small id="finishCount"></small></div>
    <ol id="rankList"></ol>
   </aside>
   </div>
@@ -55,7 +54,7 @@
  </div>
  <details class="itemGuide">
   <summary>물음표 상자 · 아이템 12종</summary>
-  <p>경주마다 네 번, 각 레인에서 상자를 획득합니다. 침팬지가 상황에 맞춰 자동으로 사용합니다. 순위표에서 ◇는 보유, ◆는 사용 중입니다.</p>
+  <p>경주마다 네 번, 각 레인에서 상자를 획득합니다. 침팬지가 상황에 맞춰 자동으로 사용합니다. 순위표의 파란 테두리는 보유 중, 금색 테두리는 사용 중입니다.</p>
   <div>
    <p><b>질주</b> 2.4초 동안 가속</p>
    <p><b>로켓</b> 1.4초 동안 폭발적으로 가속</p>

@@ -495,7 +495,13 @@ function createBroadcast(track){
    }
    const cap=r.hat.id
    rows.set([p,z,2*cap+(action?1:0),rise(r)],count++*4)
-   labels.push({r,u,v,fall})
+   let body=null
+   if(scene?.pass&&(r===scene.pass.from||r===scene.pass.to)){
+    const point=minus([p,.47+.24*rise(r)+jump,z],eye)
+    const scale=lens*h/(2*dot(point,forward))
+    body=[w/2+dot(point,rightDir)*scale,h/2-dot(point,upDir)*scale]
+   }
+   labels.push({r,u,v,fall,body})
   }
   gl.bindVertexArray(mesh)
   gl.bindBuffer(gl.ARRAY_BUFFER,instances)
@@ -556,6 +562,25 @@ function createBroadcast(track){
    ctx.fill()
    ctx.fillStyle=first||locked?'#181827':'white'
    ctx.fillText(text,u,y+4,length-12)
+  }
+  if(scene?.pass&&!finish&&!event&&!reducedMotion.matches){
+   const pair=labels.filter(label=>label.body).map(label=>label.body)
+   if(pair.length===2&&pair.every(([x,y])=>x>0&&x<w&&y>0&&y<h)){
+    const [[ax,ay],[bx,by]]=pair
+    const x=(ax+bx)/2,y=(ay+by)/2,age=t-scene.pass.start
+    if(Math.hypot(ax-bx,ay-by)>56&&y<h-42){
+     ctx.save()
+     ctx.globalAlpha=Math.min(1,age*12,(.86-age)*5)
+     ctx.font='italic 900 17px sans-serif'
+     ctx.strokeStyle='#16121b'
+     ctx.lineWidth=4
+     ctx.lineJoin='round'
+     ctx.strokeText('추월!',x,y+6)
+     ctx.fillStyle='#ffdf52'
+     ctx.fillText('추월!',x,y+6)
+     ctx.restore()
+    }
+   }
   }
   if(opening){
    const bar=Math.round(h*.088)

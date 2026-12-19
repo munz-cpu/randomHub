@@ -17,11 +17,16 @@ function prepareItems(runners,layout){
   r.safe=false
  }
 }
+// The reel uses race time, so reordering rows never restarts it.
+const reelIds=Object.keys(raceItems)
+const reelSteps=[0,.12,.24,.36,.49,.63,.79,.98,1.21,1.48]
+const reelDuration=1.84
 function itemFrame(r,t){
  const item=r.items?.find(i=>t>=i.pick&&t<i.end)
  const hit=r.incoming?.find(i=>t>=i.land&&t<i.end&&!i.blocked)
  if(hit)return '피격'
  if(!item)return ''
+ if(t<item.reveal)return '?'
  return t<item.use?'◇ '+raceItems[item.original][0]:'◆ '+raceItems[item.id][0]
 }
 function stepItems(runners,now){
@@ -37,7 +42,8 @@ function stepItems(runners,now){
    next.id=options[rand(options.length)]
    next.original=next.id
    next.pick=now
-   next.ready=now+.7+Math.random()*3.8
+   next.reveal=now+reelDuration
+   next.ready=next.reveal+.65+Math.random()*2.5
    r.held=next
    r.itemIndex++
   }
@@ -99,6 +105,40 @@ function stepItems(runners,now){
 }
 
 function itemModels(model,box,ball){
+ model('rocket',()=>{
+  ball(0,0,0,.135,.248,.135,0xe2f5ff)
+  ball(0,.17,0,.11,.12,.11,0xff4137)
+  ball(0,.02,.124,.074,.074,.03,0x1489dc)
+  for(const side of [-1,1])box(side*.15,-.137,0,.09,.15,.1,0xe83722)
+  ball(0,-.24,0,.07,.08,.07,0xffb617)
+ })
+ model('pulse',()=>{
+  for(let i=-1;i<=1;i++)for(let j=0;j<5;j++)
+   box(i*.19+.07-.038*Math.abs(j-2),(j-2)*.09,0,.105,.1,.14,0x40ffbb)
+ })
+ model('bolt',()=>{
+  for(let i=-3;i<=3;i++)box(.045*i-(i>0?.09:-.045),i*.072,0,i===0?.34:.135,.095,.14,0xffcd17)
+ })
+ model('magnet',()=>{
+  box(0,-.17,0,.48,.13,.14,0xff334a)
+  for(const side of [-1,1]){
+   box(side*.177,.005,0,.13,.31,.14,0xff334a)
+   box(side*.177,.21,0,.13,.1,.14,0xe4faff)
+  }
+ })
+ model('boots',()=>{
+  box(-.07,.05,0,.27,.35,.24,0x9b57fd)
+  ball(.04,-.11,0,.247,.114,.144,0xf78222)
+  box(.04,-.2,0,.49,.067,.27,0xffea63)
+  box(-.07,.213,0,.32,.08,.28,0xffea63)
+ })
+ model('tonic',()=>{
+  ball(0,-.052,0,.213,.2,.21,0x24dd82)
+  box(0,.165,0,.16,.13,.16,0xbafff2)
+  box(0,.25,0,.21,.074,.21,0xffb244)
+  box(0,-.05,.21,.24,.07,.025,0xffffff)
+  box(0,-.05,.21,.07,.24,.025,0xffffff)
+ })
  model('mystery',()=>{
   box(0,0,0,.74,.74,.74,0x12306b)
   for(const sign of [-1,1]){
@@ -167,4 +207,74 @@ function drawItems(draw,order,lane,x,focus,t){
    }
   }
  }
+}
+
+// Render one atlas from the same meshes and lighting used on the track.
+function renderItemAtlas(gl,shader,vao,draw){
+ const canvas=gl.canvas,w=canvas.width,h=canvas.height
+ const atlas=document.createElement('canvas'),size=96
+ atlas.width=canvas.width=size
+ atlas.height=size*(reelIds.length+1)
+ canvas.height=size
+ const ctx=atlas.getContext('2d')
+ gl.viewport(0,0,size,size)
+ gl.useProgram(shader)
+ gl.bindVertexArray(vao)
+ gl.enable(gl.DEPTH_TEST)
+ gl.clearColor(.035,.073,.14,1)
+ const loc=k=>gl.getUniformLocation(shader,k)
+ gl.uniform3f(loc('eye'),0,.9,2.86)
+ gl.uniform3f(loc('forward'),0,-.3,-.954)
+ gl.uniform3f(loc('upDir'),0,.954,-.3)
+ gl.uniform3f(loc('rightDir'),1,0,0)
+ gl.uniform2f(loc('lens'),8.4,8.4)
+ const views={
+  shield:['guard',1.32,1.22],boots:['boots',1],turbo:['bolt',1],
+  rocket:['rocket',1],magnet:['magnet',1],pulse:['pulse',1],tonic:['tonic',1],
+  mystery:['mystery',.59],parcel:['parcel',.98],nut:['coconut',1.22],
+  honey:['honeyPot',1.2],drain:['drainOrb',1.24],ice:['iceShot',1.12]
+ }
+ for(const [i,id] of [...reelIds,'mystery'].entries()){
+  const [mesh,scale,yaw=.44]=views[id]
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
+  draw(mesh,[0,0,0],id==='rocket'?-.58:0,scale,yaw)
+  ctx.drawImage(canvas,0,i*size)
+ }
+ document.getElementById('rankList').style.setProperty('--item-atlas','url('+atlas.toDataURL()+')')
+ canvas.width=w;canvas.height=h
+ gl.viewport(0,0,w,h)
+ gl.bindVertexArray(null)
+ gl.disable(gl.DEPTH_TEST)
+}
+function updateReel(r,t){
+ const item=r.items?.find(a=>t>=a.pick&&t<a.end)
+ const slot=r.row.children[2]
+ if(!item){
+  if(!slot.hidden)slot.hidden=true
+  return
+ }
+ if(slot.hidden)slot.hidden=false
+ const rolling=t<item.reveal,used=t>=item.use
+ const state=rolling?'spinning':used?'using':'holding'
+ if(slot.className!==state){
+  slot.className=state
+  slot.title=rolling?'아이템 추첨 중':raceItems[used?item.id:item.original][0]+(used?' 사용 중':' 보유 중')
+  slot.setAttribute('aria-label',slot.title)
+ }
+ const strip=slot.firstElementChild
+ let index=reelIds.indexOf(used?item.id:item.original),next=index,offset=0
+ if(rolling&&!reducedMotion.matches){
+  const age=t-item.pick,step=reelSteps.findLastIndex(at=>at<=age)
+  const span=(reelSteps[step+1]??reelDuration)-reelSteps[step]
+  const u=Math.min(1,(age-reelSteps[step])/span)
+  index=(index+(step-reelSteps.length)*5+reelIds.length*5)%reelIds.length
+  next=(index+5)%reelIds.length
+  offset=step===reelSteps.length-1?1-(1-u)**3:u
+ }else if(rolling)index=next=reelIds.length
+ if(strip.dataset.index!==String(index)){
+  strip.dataset.index=index
+  strip.style.setProperty('--current',index*100/reelIds.length+'%')
+  strip.style.setProperty('--next',next*100/reelIds.length+'%')
+ }
+ strip.style.transform='translateY('+offset*100+'%)'
 }

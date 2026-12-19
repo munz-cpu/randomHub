@@ -118,9 +118,9 @@ function drawSkill(ctx,w,h,event,age,close){
  ctx.strokeStyle='#0c1023'
  ctx.lineWidth=6
  ctx.font='900 '+Math.min(35,w*.055,h*.09)+'px "Malgun Gothic",sans-serif'
- ctx.strokeText(title,w/2,Math.min(48,h*.13),w*.8)
+ ctx.strokeText(title,w/2,h-(close&&w>480?80:48),w*.8)
  ctx.fillStyle=color
- ctx.fillText(title,w/2,Math.min(48,h*.13),w*.8)
+ ctx.fillText(title,w/2,h-(close&&w>480?80:48),w*.8)
  if(close&&age>.55&&w>480){
   ctx.font='bold 17px "Malgun Gothic",sans-serif'
   ctx.fillStyle='white'

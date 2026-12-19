@@ -119,6 +119,7 @@ function createProps(gl,program){
   gl.uniform2f(spin,rotation,yaw)
   gl.drawArrays(gl.TRIANGLES,...ranges[id])
  }
+ renderItemAtlas(gl,shader,vao,draw)
  return (use,event,age,anchors,lane,section,x,focus,n,t,order)=>{
   use(shader)
   gl.bindVertexArray(vao)
