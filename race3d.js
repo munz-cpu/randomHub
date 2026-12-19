@@ -822,8 +822,9 @@ function createBroadcast(track){
    ctx.font='italic 1000 '+Math.min(w*.097,h*(centered?.16:.085))+'px Arial, sans-serif'
    ctx.fillText(fitRaceName(ctx,caption,w*.8),px,py)
    ctx.fillStyle='#ffda58'
-   ctx.font='bold '+Math.min(20,w*.04)+'px Arial, sans-serif'
-   ctx.fillText(subtitle,px,py+32,w*.77)
+   const subtitleSize=intro<7?Math.min(32,w*.065,h*.08):Math.min(20,w*.04)
+   ctx.font='bold '+subtitleSize+'px Arial, sans-serif'
+   ctx.fillText(subtitle,px,py+(intro<7?subtitleSize+16:32),w*.77)
    ctx.shadowBlur=0
    return
   }
