@@ -32,7 +32,7 @@ void main(){
 
  bool brain=uv.x == -90.;
  bool actor=mod(runner.z,2.)>0.;
- capPoint=vec3(pos.x,uv.y,pos.z-.194);
+ capPoint=vec3(pos.x,uv.y,.13459*(pos.y-1.364)+.9909*(pos.z-.186));
  material=uv;
  vec3 v=vec3(0);
  for(int i=0;i<4;i++)if(weight[i]>.0001)v+=pose(int(joint[i]))*weight[i];
@@ -90,20 +90,37 @@ uniform vec4 terrain;
 uniform int surfaceType;
 out vec4 color;
 float hash(vec2 p){return fract(sin(dot(p,vec2(123.4,71.7)))*4318.27);}
+// Integrate the painted width over one pixel, even across multiple distant lanes.
+float stripeArea(float x,float duty){
+ return floor(x)*duty+min(fract(x),duty);
+}
+float stripes(float x,float duty,float footprint){
+ float a=x+.5*(duty-footprint);
+ return clamp((stripeArea(a+footprint,duty)-stripeArea(a,duty))/footprint,0.,1.);
+}
+float band(float x,float size,float footprint){
+ return clamp((.5*(size+footprint)-abs(x))/footprint,0.,min(1.,size/footprint));
+}
 void main(){
  vec3 ray=normalize(forward+rightDir*screen.x/lens.x+upDir*screen.y/lens.y);
  vec3 col=mix(vec3(.58,.39,.54),vec3(.028,.057,.18),smoothstep(-.1,.49,ray.y));
  float nearD=10000.;
+ float groundD=eye.y/max(-ray.y,.0001);
+ vec3 p=eye+groundD*ray;
+ vec2 pixel=max(fwidth(p.xz),vec2(.0001));
+ float lanePixel=pixel.y/1.65;
  if(ray.y<-.0001){
-  nearD=-eye.y/ray.y;
-  vec3 p=eye+nearD*ray;
+  nearD=groundD;
   float lane=(p.z+width)/1.65;
   col=vec3(.047,.32,.22)+.035*mod(floor(p.x/3.),2.);
-  if(abs(p.z)<width){
-   col=mix(vec3(.68,.225,.15),vec3(.79,.305,.19),mod(floor(lane),2.));
+  float track=band(p.z,2.*width,pixel.y);
+  if(track>0.){
+   vec3 grass=col;
+   float parity=stripes(lane*.5-.75,.5,lanePixel*.5);
+   col=mix(vec3(.68,.225,.15),vec3(.79,.305,.19),parity);
    float along=p.x-terrain.w;
    if(along>=0.&&along<120.){
-    col=terrain.rgb*(.93+.07*mod(floor(lane),2.));
+    col=terrain.rgb*(.93+.07*parity);
     float offset=mod((floor(lane)+1.)*5.+floor(along/20.)*3.,7.)-3.;
     float d=mod(along,20.)-10.-offset*.85;
     if(surfaceType==1&&abs(d)<4.5)col*=.58+.1*cos(d*5.);
@@ -111,11 +128,20 @@ void main(){
     if(surfaceType==3&&d>0.&&d<7.)col+=vec3(.01,.25,.17)*(1.-d/7.);
     if(along<.25||along>119.75)col=vec3(1.,.84,.27);
    }
-   col+=.032*hash(floor(p.xz*76.));
-   float line=abs(fract(lane+.5)-.5);
-   if(line<.019||abs(p.x)<.045||abs(p.x-${course}.)<.045)col=vec3(.99,.93,.81);
-   if(abs(p.x-${course}.32)<.28)col=vec3(.08+.9*mod(floor(p.x*7.)+floor(p.z*7.),2.));
-   if(mod(p.x,10.)<.085&&abs(fract(lane)-.5)<.18)col=vec3(1.,.81,.48);
+   col+=.016+.032*(hash(floor(p.xz*76.))-.5)*(1.-smoothstep(.008,.035,max(pixel.x,pixel.y)));
+   float line=stripes(lane,.038,lanePixel);
+   float finishX=p.x-${course}.;
+   float crossLine=band(min(abs(p.x),abs(finishX)),.09,pixel.x);
+   col=mix(col,vec3(.99,.93,.81),max(line,crossLine));
+   float checker=band(finishX-.32,.56,pixel.x);
+   if(checker>0.){
+    float a=stripes(finishX*3.5-.75,.5,pixel.x*3.5);
+    float b=stripes(p.z*3.5-.75,.5,pixel.y*3.5);
+    col=mix(col,vec3(.08+.9*(a+b-2.*a*b)),checker);
+   }
+   float tick=stripes(p.x*.1-.00425,.0085,pixel.x*.1)*stripes(lane-.5,.36,lanePixel);
+   col=mix(col,vec3(1.,.81,.48),tick);
+   col=mix(grass,col,track);
   }
   col*=.94+.09*cos(p.x*.52);
  }
@@ -164,9 +190,57 @@ function fitRaceName(ctx,text,width){
  return chars.slice(0,lo).join('')+'…'
 }
 
+// Project the entrance onto the track view. When it's outside the frame,
+// keep its bearing and pin a chevron to the nearest unobstructed edge.
+function courseMarker(ctx,w,h,standings,title,meters,side,up,depth,lens){
+ const compact=w<620
+ const font=compact?13:17
+ ctx.save()
+ ctx.textAlign='center'
+ ctx.textBaseline='middle'
+ ctx.font='900 '+font+'px sans-serif'
+ const half=ctx.measureText(title).width/2+8
+ const right=w-(standings.hidden?0:standings.offsetWidth+8)
+ const scale=h*lens/(2*Math.max(.01,depth))
+ const sx=w/2+side*scale,sy=h/2-up*scale
+ const margin=half+21
+ const x=Math.max(margin,Math.min(right-margin,sx))
+ const y=Math.max(33,Math.min(h-83,sy-54))
+ const outside=depth<=0||sx<half||sx>right-half||sy<54||sy>h-45
+ const angle=outside?Math.atan2(sy-y,sx-x):Math.PI/2
+ ctx.globalAlpha=Math.min(1,(60-meters)/6,meters/1.5)
+ ctx.lineJoin='round'
+ ctx.lineWidth=4
+ ctx.strokeStyle='#10131de6'
+ ctx.shadowColor='#0009'
+ ctx.shadowBlur=4
+ function line(text,dy,color){
+  ctx.strokeText(text,x,y+dy)
+  ctx.fillStyle=color
+  ctx.fillText(text,x,y+dy)
+ }
+ line(title,-font*.63,'#fff')
+ ctx.font='900 '+(font+2)+'px Arial,sans-serif'
+ line(Math.ceil(meters)+'m',font*.66,'#ffdc53')
+ const dx=Math.cos(angle),dy=Math.sin(angle)
+ const reach=Math.min((half+8)/Math.abs(dx),(font+13)/Math.abs(dy))
+ ctx.translate(x+dx*reach,y+dy*reach)
+ ctx.rotate(angle)
+ ctx.beginPath()
+ ctx.moveTo(-5,-8)
+ ctx.lineTo(6,0)
+ ctx.lineTo(-5,8)
+ ctx.lineTo(-1,0)
+ ctx.closePath()
+ ctx.stroke()
+ ctx.fill()
+ ctx.restore()
+}
+
 function createBroadcast(track){
+ const standings=document.getElementById('standings')
  const canvas=track.querySelector('canvas'),hud=track.querySelector('.overlay'),ctx=hud.getContext('2d')
- const gl=canvas.getContext('webgl2',{alpha:false,antialias:false})
+ const gl=canvas.getContext('webgl2',{alpha:false,antialias:true})
  if(!gl)throw Error('WebGL 2')
  function program(v,f){
   const p=gl.createProgram()
@@ -260,7 +334,7 @@ function createBroadcast(track){
   current=order;time=t
   const w=track.clientWidth,h=track.clientHeight
   if(!w||!h)return
-  const scale=Math.min(devicePixelRatio,1.2,1280/w,800/h)
+  const scale=Math.min(devicePixelRatio,1.5,1920/w,1080/h)
   if(canvas.width!==Math.round(w*scale)||canvas.height!==Math.round(h*scale)){
    canvas.width=hud.width=Math.round(w*scale)
    canvas.height=hud.height=Math.round(h*scale)
@@ -654,16 +728,11 @@ function createBroadcast(track){
   const distance=victim?victim.progress*course:locked?Math.min(course,viewX):pack&&!aerial?subject.progress*course:x
   ctx.fillText(shot+'   /   '+Math.floor(distance)+' m',104,h-19)
   ctx.fillRect(0,h-4,w*distance/course,4)
-  if(section&&!event&&viewX>section.start-24&&viewX<section.start+120){
-   ctx.fillStyle='#081329db'
-   ctx.fillRect(12,12,192,56)
-   ctx.textAlign='left'
-   ctx.fillStyle='#ffda58'
-   ctx.font='bold 17px sans-serif'
-   ctx.fillText(section.title,24,35)
-   ctx.fillStyle='white'
-   ctx.font='13px sans-serif'
-   ctx.fillText(viewX<section.start?Math.ceil(section.start-viewX)+'m 앞':section.hint,24,55)
+  const next=lead?.layout?.find(s=>s.start>distance&&s.start-distance<60)
+  if(next&&!victim&&!close&&!finish&&t>0){
+   const entrance=minus([next.start,.1,center[2]],eye)
+   courseMarker(ctx,w,h,standings,next.title,next.start-distance,
+    dot(entrance,rightDir),dot(entrance,upDir),dot(entrance,forward),lens)
   }
   if(!victim&&event&&(!locked||event.actor===selected))drawSkill(ctx,w,h,event,age,close)
  }

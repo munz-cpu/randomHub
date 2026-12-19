@@ -82,9 +82,13 @@ function planRace(runners){
   r.speed=10;r.pace=10;r.meters=0;r.skill=null
  }
  prepareItems(runners,layout)
- // Four spaced opportunities at most, including evolution.
- const eligible=new Set(runners.filter(()=>Math.random()<.55))
- const slots=Math.min(4,eligible.size)
+ // Keep small races unchanged. Bigger fields get more distinct actors, with
+ // enough time between skills for normal racing and item cutaways.
+ const n=runners.length
+ const eligible=new Set(n<=5?runners.filter(()=>Math.random()<.55):runners)
+ const minSkills=Math.min(11,Math.floor(n*.5))
+ const maxSkills=Math.min(14,Math.max(4,Math.round(n*.65)))
+ const slots=n<=5?Math.min(4,eligible.size):minSkills+rand(maxSkills-minSkills+1)
  const evolveNumber=Math.random()<.7?rand(slots):-1
  let next=slots?Math.round((course-100)/(slots+1))+rand(32):-1,left=runners.length
  for(let step=0;left;step++){

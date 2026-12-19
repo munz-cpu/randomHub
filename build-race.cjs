@@ -36,6 +36,10 @@ const clusters=obj.filter(t=>t.a[2]==='Cluster')
 const name=t=>obj.find(k=>k.a[0]===links.find(l=>l[2]===t.a[0])?.[1])?.a[1]
 const uvLayer=geo.c.find(t=>t.key==='LayerElementUV'),uv=uvLayer.get('UV'),ui=uvLayer.get('UVIndex')
 const bones={},points=Array.from({length:verts.length/3},(_,i)=>({v:verts.slice(i*3,i*3+3),weights:[]}))
+// FBX vertices are mesh-local, while the bind joints and hats are in scene space.
+const mesh=obj.find(t=>t.key==='Model'&&t.a[2]==='Mesh')
+const translation=mesh.c.find(t=>t.key==='Properties70').c.find(p=>p.a[0]==='Lcl Translation').a.slice(-3)
+for(const point of points)for(let i=0;i<3;i++)point.v[i]+=translation[i]
 for(const t of clusters){
  const k=name(t).slice(0,-2)
  bones[k]=t.get('TransformLink').slice(12,15)
@@ -67,10 +71,10 @@ caps.forEach((cap,variant)=>{
  const floor=Math.min(...rings.map(i=>v[i*3+2]))
  for(const i of rings){
   map.set(i,data.length/13)
-  const scale=.236/radius
+  const scale=.19/radius
   const height=(v[i*3+2]-floor)*scale*.64
   // Negative U encodes the accessory variant, V is cap height.
-  data.push(v[i*3]*scale,1.37+height,.194+v[i*3+1]*scale,
+  data.push(bones.head[0]+v[i*3]*scale,1.351+height,.194+v[i*3+1]*scale,
    -10-variant,height,joints.indexOf('head'),0,0,0,1,0,0,0)
  }
  let face=[]
@@ -85,7 +89,11 @@ caps.forEach((cap,variant)=>{
 })
 // Head-local geometry. Each section is a ring, with optional center and depth.
 const hats=[{name:'주황버섯',icon:'🍄'}]
-function hat(name,icon){hats.push({name,icon})}
+let fit
+function hat(name,icon,scale=.8,base=1.353){
+ hats.push({name,icon})
+ fit={scale,origin:[bones.head[0],base,.194]}
+}
 function shape(color,sections,n=16,prop=false){
  const first=data.length/13
  const id=caps.length+hats.length-2
@@ -93,8 +101,8 @@ function shape(color,sections,n=16,prop=false){
   for(let i=0;i<n;i++){
    const a=i*2*Math.PI/n
    const h=typeof y==='function'?y(i):y
-   const origin=prop?bones.R_wrist:[0,1.366,.194]
-   data.push(origin[0]+x+r*Math.cos(a),origin[1]+h,origin[2]+z+depth*Math.sin(a),
+   const origin=prop?bones.R_wrist:fit.origin,scale=prop?1:fit.scale
+   data.push(origin[0]+scale*(x+r*Math.cos(a)),origin[1]+scale*h,origin[2]+scale*(z+depth*Math.sin(a)),
     prop?-90:-10-id,color,joints.indexOf(prop?'R_wrist':'head'),0,0,0,1,0,0,0)
   }
  }
@@ -113,6 +121,12 @@ function oval(color,x,y,z,w,h,d=w,prop=false){
 }
 function band(color,y,h,r){
  shape(color,[[y,0],[y,r],[y+h,r],[y+h,0]])
+}
+function dome(color,w,h,d=w){
+ shape(color,Array.from({length:7},(_,i)=>{
+  const a=i*Math.PI/12
+  return [h*Math.sin(a),w*Math.cos(a),0,0,d*Math.cos(a)]
+ }),24)
 }
 const gold=0xffc11d,white=0xfff8e5,red=0xef2344,black=0x252339
 hat('황금 왕관','👑')
@@ -135,29 +149,38 @@ hat('신사 모자','🎩')
 band(black,0,.027,.204)
 shape(black,[[.024,.128],[.247,.151],[.25,0]])
 band(red,.047,.047,.139)
-hat('토끼 귀','🐰')
-band(white,-.01,.03,.136)
+hat('토끼 귀','🐰',.83,1.371)
+band(white,-.01,.06,.118)
 for(const side of [-1,1]){
  oval(white,side*.087,.148,0,.063,.185,.043)
  oval(0xff77ad,side*.087,.153,.024,.041,.146,.024)
 }
-hat('새싹','🌱')
+hat('새싹','🌱',.81,1.376)
 band(0x269a54,0,.14,.018)
 for(const s of [-1,1])shape(0x80e536,[[.104,0],[.13,.068,.083*s,0,.041],[.17,.082,.135*s,0,.055],[.233,0,.226*s]],10)
 hat('안전모','👷')
 band(0xffb205,-.015,.035,.194)
-oval(0xffd221,0,.02,0,.166,.132,.164)
-oval(0xffad0d,0,.03,0,.029,.138,.17)
+dome(0xffd221,.166,.152,.164)
+dome(0xffad0d,.029,.166,.17)
 hat('프로펠러 모자','🚁')
-oval(0x079bff,0,0,0,.16,.103)
+dome(0x079bff,.16,.12)
+band(0x0876cf,-.008,.025,.162)
 band(red,.084,.085,.017)
 oval(0x00eaff,0,.17,0,.241,.019,.044)
 oval(red,0,.175,0,.038,.033)
 hat('바이킹 투구','⚔️')
-oval(0x7789a3,0,0,0,.158,.148)
+dome(0x7789a3,.158,.148)
 band(0xac602d,-.008,.044,.163)
 for(const s of [-1,1])shape(white,[[.037,.04,s*.12],[.091,.064,s*.18],[.155,.043,s*.241],[.245,0,s*.244]],10)
 
+// Lift the front rim away from the brow while retaining the animated head nod.
+const pitch=-.135,c=Math.cos(pitch),s=Math.sin(pitch)
+for(let i=0;i<data.length;i+=13){
+ if(data[i+3]>-10)continue
+ const y=data[i+1]-1.353,z=data[i+2]-.194
+ data[i+1]=1.364+c*y-s*z
+ data[i+2]=.186+s*y+c*z
+}
 // Cartoon brain prop, bound to the right wrist during the extraction.
 for(const side of [-1,1]){
  oval(0xd94379,side*.052,.018,0,.083,.096,.145,true)
