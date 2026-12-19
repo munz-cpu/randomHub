@@ -354,7 +354,7 @@ function startRace(){
   go.textContent='경주 진행 중…'
   $('.stadium').scrollIntoView({block:'center',behavior:reducedMotion.matches?'instant':'smooth'})
   const events=planRace(runners)
-  const shots=reactionShots(runners)
+  const shots=reactionShots(runners,events)
   const playItems=itemAudioTimeline()
   let previous=null,pass=null
   board.replaceChildren()

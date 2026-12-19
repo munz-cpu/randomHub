@@ -28,9 +28,9 @@ function fallPose(r,t){
  return {down,roll,angle,bounce,jump:f.height*(1-smooth(age/.32)),label:left<.58?'기상':roll&&turn<1?'구르기':'넘어짐'}
 }
 // Simulate in fixed steps so camera frame rate never affects the finishing order.
-function registerImpact(r,hit,start,release){
+function registerImpact(r,hit,start,release,item=false){
  if(hit.reaction)return
- const reaction={start,release,end:release+1.6}
+ const reaction={start,release,end:release+1.6,item}
  hit.reaction=reaction
  r.reactions.push(reaction)
 }
@@ -38,14 +38,21 @@ function reactionAt(r,t){
  return r.reactions?.findLast(a=>a.start<=t&&t<a.end)
 }
 // Reserve a continuous shot through the first burst of acceleration.
-function reactionShots(runners){
+function reactionShots(runners,events=[]){
  const hits=runners.flatMap(r=>r.reactions.map(a=>({...a,runner:r})))
  hits.sort((a,b)=>a.start-b.start)
  const shots=[]
+ const cooldown=runners.length>=12?4:runners.length>=6?2:.65
  for(const hit of hits){
   const last=shots.at(-1)
+  const start=hit.start-.42,end=hit.release+.94
+  // Drop competing item cutaways rather than replaying them after impact.
+  if(hit.item){
+   if(last&&start<last.end+cooldown)continue
+   if(events.some(e=>start<e.start+4.4&&end>e.start))continue
+  }
   // Nearby simultaneous hits share a shot instead of cutting on every projectile.
-  if(last&&hit.start-last.impact<.5&&last.group.length<3){
+  if(last&&!last.item&&hit.start-last.impact<.5&&last.group.length<3){
    const dx=(distanceAt(last.runner,hit.start)-distanceAt(hit.runner,hit.start))*course
    const dz=(last.runner.lane-hit.runner.lane)*1.65
    if(Math.hypot(dx,dz)<7){
@@ -54,9 +61,8 @@ function reactionShots(runners){
     continue
    }
   }
-  const start=Math.max(hit.start-.16,last?.end??0)
-  if(start>hit.end-.68)continue
-  shots.push({runner:hit.runner,group:[hit.runner],impact:hit.start,start,end:Math.min(hit.end,Math.max(start+.8,hit.release+.94))})
+  if(last&&start<last.end)continue
+  shots.push({runner:hit.runner,group:[hit.runner],item:hit.item,impact:hit.start,start,end})
  }
  return shots
 }

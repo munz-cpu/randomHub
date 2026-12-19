@@ -95,7 +95,7 @@ function stepItems(runners,now){
      hit.reaction.release=now
      hit.reaction.end=now+1.6
     }
-   }else registerImpact(r,hit,hit.land,hit.end)
+   }else registerImpact(r,hit,hit.land,hit.end,true)
   }
   r.safe=id==='shield'||id==='boots'
   let speed=0

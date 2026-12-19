@@ -153,28 +153,30 @@ void main(){
 }`
 
 // Store the view relative to the moving front so a pan never stops the race.
-function leaderCamera(){
+function subjectCamera(){
  let last,pan
- return (now,x,center,offset,key)=>{
+ return (now,x,center,offset,runner,angle)=>{
   const target=[center[0]-x,center[1],center[2],...offset]
-  if(!last||now<last.time||now-last.time>.55||!key)pan=null
-  else if(last.key!==key){
+  if(!last?.runner||!runner||now<last.time||now-last.time>.55)pan=null
+  else if(last.runner!==runner){
    const gap=Math.hypot(last.pose[0]-target[0],last.pose[2]-target[2])
-   const duration=last.key ? .58 : .88
    const lift=Math.max(0,Math.min(18,gap*.53)-Math.max(0,last.pose[4]-target[4]))
-   pan={from:last.pose,start:now,duration:Math.min(1.35,duration+gap*.035),lift}
+   pan={from:last.pose,start:now,duration:Math.min(.82,.38+gap*.035),lift}
+  }else if(pan&&last.angle!==angle){
+   // Cut the angle immediately, even during an unfinished subject pan.
+   pan.cut=true
   }
   if(pan){
    const u=Math.min(1,(now-pan.start)/pan.duration)
    const mix=u*u*(3-2*u)
-   for(let i=0;i<6;i++)target[i]=pan.from[i]+(target[i]-pan.from[i])*mix
+   for(let i=0;i<(pan.cut?3:6);i++)target[i]=pan.from[i]+(target[i]-pan.from[i])*mix
    // Open up the frame between the two subjects, then settle on first place.
-   const lift=pan.lift*4*mix*(1-mix)
+   const lift=pan.cut?0:pan.lift*4*mix*(1-mix)
    target[4]+=lift
    target[5]+=lift*.65
    if(u===1)pan=null
   }
-  last={time:now,key,pose:target}
+  last={time:now,runner,angle,pose:target}
   center[0]=x+target[0]
   for(let i=1;i<3;i++)center[i]=target[i]
   return target.slice(3)
@@ -271,7 +273,7 @@ function createBroadcast(track){
  const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0)
  const minus=(a,b)=>a.map((v,i)=>v-b[i])
  let packRunner,packSlot=-1
- const followLeader=leaderCamera()
+ const followSubject=subjectCamera()
  let current=[],time=-4,active,scene
  const mode=track.querySelector('select')
  const locations=new Map()
@@ -493,9 +495,9 @@ function createBroadcast(track){
     shot='PHOTO FINISH'
    }
   }
-  const tracking=lead&&t>0&&!opening&&!finish&&!wide&&!locked&&!portrait&&!victim&&!pack&&!close
-  const key=tracking?[lead.lane,mode.value,shot,section?.id].join('/'):null
-  offsetCam=followLeader(scene?.elapsed??t,x,center,offsetCam,key)
+  const tracking=t>0&&!opening&&!finish&&!wide&&!portrait&&!aerial
+  const angle=[mode.value,shot,section?.id].join('/')
+  offsetCam=followSubject(scene?.elapsed??t,x,center,offsetCam,tracking?subject:null,angle)
   if(viewX!==center[0]){
    viewX=center[0]
    section=sectionAt(viewX)
@@ -654,7 +656,7 @@ function createBroadcast(track){
    ctx.fillText(text,tx,y+4)
   }
   if(!finish&&!opening)for(const {r,mark} of labels){
-   if(mark)drawReaction(ctx,mark,t,(r===victim&&scene.reaction.group.length===1)||r===selected,r.name,w,h)
+   if(mark&&(!victim||scene.reaction.group.includes(r)))drawReaction(ctx,mark,t,(r===victim&&scene.reaction.group.length===1)||r===selected,r.name,w,h)
   }
   if(!victim&&scene?.pass&&!finish&&!event&&!reducedMotion.matches){
    const pair=labels.filter(label=>label.body).map(label=>label.body)
