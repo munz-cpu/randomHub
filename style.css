@@ -1,6 +1,6 @@
 *{box-sizing:border-box}
 :root{--bg:#fafafd;--panel:white;--ink:#1c1c2d;--muted:#717283;--line:#e7e7ef;--purple:#6946ee}
-.dark{--bg:#171721;--panel:#242433;--ink:#fafaff;--muted:#babacd;--line:#39394a;--purple:#ac99ff;color-scheme:dark}
+.dark{--bg:#121314;--panel:#1e2021;--ink:#f5f5f5;--muted:#b0b3b5;--line:#353739;--purple:#ffad33;color-scheme:dark}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px Arial,"Malgun Gothic",sans-serif;letter-spacing:-.045em}
 header{background:var(--panel);border-bottom:1px solid var(--line)}
 nav,main{width:min(1120px,91%);margin:auto}
@@ -9,6 +9,15 @@ nav{height:76px}
 nav a{color:inherit;text-decoration:none;font-size:26px;font-weight:900;letter-spacing:-1.4px;margin-right:auto}
 nav a svg{margin-right:9px}
 span,[aria-pressed=true]{color:var(--purple)}
+nav a span{border-radius:6px;padding:1px 5px;margin-left:3px}
+.dark nav a span{background:#ff9900;color:#000}
+.dark .hero{background:#242627;color:var(--ink)}
+.dark .hero p{color:var(--muted)}
+.dark b,.dark .preset button{background:#343638;color:var(--ink)}
+.dark #surprise,.dark #draw,.dark .lanes button[aria-pressed=true]{background:#ff9900;color:#121314;box-shadow:0 3px 0 #a66100}
+.dark #surprise:hover,.dark #draw:hover{background:#ffb340}
+.dark .star[aria-pressed=true],.dark #saved[aria-pressed=true] svg{color:#ac6100;fill:#ffb340}
+.dark .league input{accent-color:#ff9900}
 button,input,textarea{font:inherit;color:inherit;letter-spacing:inherit}
 button{cursor:pointer;background:none;border:0;padding:0;justify-content:center;gap:8px;font-weight:700}
 button:hover{color:var(--purple)}
@@ -29,7 +38,7 @@ label,input,textarea{border:1px solid var(--line);background:var(--panel);border
 label{margin-left:auto;gap:10px;color:var(--muted);padding:12px 16px}
 label:focus-within{border-color:var(--purple)}
 label input{padding:0;border:none;outline:none;width:200px;font-size:15px;color:var(--ink)}
-#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;padding-bottom:60px}
+#grid{display:grid;grid-template-columns:repeat(2,1fr);gap:24px;padding-bottom:60px}
 article{position:relative;transition:.2s}
 article:hover{transform:translateY(-4px)}
 .card{display:block;background:var(--panel);border:1px solid var(--line);border-radius:21px;overflow:hidden;text-align:left;width:100%;box-shadow:0 4px 9px #29234f06}
@@ -48,14 +57,6 @@ output{display:block;text-align:center;margin:26px auto;font-size:26px;font-weig
 #draw{width:100%}
 @media(max-width:930px){#grid{grid-template-columns:repeat(2,1fr)}.hero img{right:-5%;width:52%}}
 @media(max-width:680px){nav{height:62px}nav a{font-size:21px}nav a svg{width:29px;margin-right:5px}#theme{padding-left:12px;margin-left:12px}#saved{font-size:13px;gap:4px}.hero{margin-top:20px;padding:28px 6% 137px}.hero img{height:155px;width:auto;right:-4%;top:auto;bottom:-9px}.hero p{font-size:15px;margin:9px 0 18px}#surprise{font-size:14px;padding:12px 16px}.bar{margin:28px 0 15px;gap:6px}h2{font-size:21px}label{padding:10px;gap:5px}label input{width:26vw}#grid{grid-template-columns:1fr;gap:16px}.art{height:145px}.info{padding:17px 20px 20px}}
-.preset{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
-.preset select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;min-width:0}
-.preset textarea,.preset small{grid-column:1/-1}
-.preset textarea{resize:vertical;line-height:1.6}
-.preset button{background:#eeeaff;color:#593ad1;border-radius:12px;padding:0 15px}
-.preset button:disabled{opacity:.4;cursor:default}
-.preset small{color:var(--muted)}
-
 .card,.back{color:inherit;text-decoration:none}
 .card:hover,.back:hover{color:var(--purple)}
 .play{max-width:920px;margin:48px auto}
@@ -79,28 +80,6 @@ output{display:block;text-align:center;margin:26px auto;font-size:26px;font-weig
 }
 #stage{width:100%;height:270px;display:grid;place-items:center;perspective:850px;position:relative;isolation:isolate}
 .preview{overflow:hidden;padding:24px 0}
-#stage canvas{width:min(238px,85%);border-radius:50%;border:5px solid #25233b;box-shadow:0 6px #25233b33;background:white}
-.pointer{position:absolute;width:34px;height:37px;top:5px;background:#25233b;clip-path:polygon(0 0,100% 0,50% 100%)}
-.pointer:after{content:'';position:absolute;inset:5px 6px 11px;background:#ff626c;clip-path:inherit}
-.cube,.deck,.toss{position:relative;transform-style:preserve-3d}
-.cube{width:110px;height:110px}
-.cube>div,.toss>div,.deck>div{position:absolute;inset:0;background:white;border:3px solid #25233b;backface-visibility:hidden;display:grid;place-items:center}
-.cube>div{border-radius:9px;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:9px;box-shadow:inset 0 -6px 12px #93b6cc66}
-.cube>div:nth-child(even){background:#d8e8fb}
-.cube>div:nth-child(3),.cube>div:nth-child(4){background:#b6ecdf}
-.cube i{width:20px;height:20px;border-radius:50%;background:#25233b;box-shadow:inset 0 3px 4px #0008}
-.cube>div:first-child i{background:#fa526b;width:27px;height:27px}
-.toss{width:125px;height:125px}
-.toss>div{border-radius:50%;background:linear-gradient(130deg,#ffef91,#ffb735);color:#fff8c2;font:bold 75px Arial;text-shadow:0 3px #bc6d13;box-shadow:inset 0 0 0 8px #ffd953,inset 0 0 0 11px #ce811d;transform:translateZ(3px)}
-.toss>div+div{transform:rotateX(180deg) translateZ(3px)}
-.deck{width:132px;height:184px}
-.deck>div{border-radius:14px}
-.deck .reverse{background:repeating-conic-gradient(#6b49ed 0 25%,#9179ff 0 50%) center/24px 24px;box-shadow:inset 0 0 0 8px white}
-.suit{font:bold 40px Arial;transform:rotateY(180deg)}
-.box{position:relative;width:235px;height:174px;margin-top:54px}
-#stage .box svg{width:100%;position:absolute;inset:0}
-.slip{position:absolute;left:16%;top:25px;width:68%;height:111px;background:white;border:4px solid;border-radius:9px;padding:12px 6px;text-align:center;font-size:21px;font-weight:bold;overflow-wrap:anywhere;overflow:hidden}
-.reel{max-width:80%;padding:18px 24px;background:#25233b;border:5px solid white;box-shadow:0 7px #25233b33;border-radius:20px;font:bold 44px monospace;overflow-wrap:anywhere;text-align:center;color:#ffda62}
 .confetti{position:absolute;width:9px;height:14px;border-radius:3px;pointer-events:none}
 #draw:disabled{cursor:wait;opacity:.75}
 @media(max-width:740px){.preview{padding:0 0 16px}.preview h1{margin-top:0}#stage{height:260px}.pointer{top:0}}
@@ -128,3 +107,4 @@ output{display:block;text-align:center;margin:26px auto;font-size:26px;font-weig
 .brawlStage .champion div{padding-top:26px}
 @media(max-width:430px){.brawlRoles button{font-size:12px}}
 .game-logo{width:80%;height:114px;object-fit:contain}.game-logo.lol{width:94%;height:145px;mix-blend-mode:multiply}.art:has(.game-logo){isolation:isolate}
+@media(min-width:931px){#grid{grid-template-columns:repeat(3,minmax(0,1fr))}} .game-logo.race{height:100%;width:100%;max-height:166px}

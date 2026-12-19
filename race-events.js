@@ -1,0 +1,146 @@
+const course=2270
+const skills=[
+ ['바나나 부스터','껍질은 뒤로 양보합니다',null,'#ffda32','peel'],
+ ['엄마한테 전화 옴','집에 안 오니?',null,'#78ffad','phone'],
+ ['방귀 추진 기관','뒤 주자는 숨을 참으세요',null,'#aaff47','gas'],
+ ['월요일 삭제','금요일까지 직행합니다',null,'#69e4ff','skip'],
+ ['막차다!!!!','교통카드 잔액 0원',null,'#ff9856','bus'],
+ ['뇌 빼고 달려','생각을 버리니 빨라졌다',null,'#ff8bcd','brain'],
+ ['퇴근 본능','부장님이 말을 걸기 직전',null,'#67faff','office'],
+ ['와이파이 터졌다','핑 999 → 1 ms',null,'#67abff','wifi'],
+ ['분노의 고백','우리 그냥 친구로 지내자',null,'#ff6565','heart'],
+ ['급똥의 호흡','제1형 · 뒤처리는 너희 몫',null,'#ffbc6a','panic'],
+ ['바나나 반값','1인당 한 송이 한정',null,'#ffde53','sale'],
+ ['내 택배다!!','문 앞에 두고 갑니다',null,'#ffb561','parcel']
+]
+const evolution=['진화!!','손이 두 개나 남는다?!',null,'#ffdf52','evo']
+const stepHz=10
+// Simulate in fixed steps so camera frame rate never affects the finishing order.
+function planRace(runners){
+ const events=[],bag=[]
+ let active=null
+ for(const r of runners){
+  r.samples=[0];r.rank=0;r.progress=0;r.end=Infinity;r.evolveAt=Infinity
+  r.speed=10;r.pace=10;r.meters=0;r.skill=null
+ }
+ // Four spaced opportunities at most, including evolution.
+ const eligible=new Set(runners.filter(()=>Math.random()<.55))
+ const slots=Math.min(4,eligible.size)
+ const evolveNumber=Math.random()<.7?rand(slots):-1
+ let next=slots?Math.round((course-100)/(slots+1))+rand(32):-1,left=runners.length
+ for(let step=0;left;step++){
+  const now=step/stepHz
+  if(step===next){
+   const order=[...runners].sort((a,b)=>b.meters-a.meters)
+   const front=order[0].meters
+   if(front<course-48){
+    const evo=events.length===evolveNumber
+    const candidates=order.filter(r=>eligible.has(r))
+    const chasing=candidates.filter(r=>r!==order[0]&&front-r.meters<34)
+    const pool=!evo&&chasing.length&&Math.random()<.82?chasing:candidates
+    const actor=pool[rand(pool.length)]
+    eligible.delete(actor)
+    if(!bag.length)bag.push(...skills)
+    const skill=evo?evolution:bag.splice(rand(bag.length),1)[0]
+    const event={actor,skill,id:skill[4],start:now,evo,hits:[],position:order.indexOf(actor)+1}
+    active=event
+    actor.skill=event
+    if(evo)actor.evolveAt=now+.75
+    events.push(event)
+    next=events.length<slots?next+Math.max(120,Math.round((course-100)/(slots+1)))+rand(14):-1
+   }
+  }
+  if(active&&now>=active.start+4.4)active=null
+  if(active)resolveSkill(active,runners,now)
+  for(const r of runners){
+   if(r.end!==Infinity)continue
+   if(step%20===0)r.pace=8.4+Math.random()*3.2
+   const boost=active?skillSpeed(active,r,now):0
+   const gap=step-r.meters
+   const speed=r.pace+Math.max(-1.4,Math.min(1.7,gap*.075))+boost+(now>=r.evolveAt?.35:0)
+   r.speed+=(speed-r.speed)*.32
+   const delta=Math.max(.5,r.speed)/stepHz
+   if(r.meters+delta>=course){
+    r.end=now+(course-r.meters)/(delta*stepHz)
+    left--
+   }
+   r.meters+=delta
+   r.samples.push(r.meters)
+  }
+ }
+ return events
+}
+function distanceAt(r,t){
+ if(t>=r.end)return 1
+ const i=Math.floor(t*stepHz)
+ return (r.samples[i]+(r.samples[i+1]-r.samples[i])*(t*stepHz-i))/course
+}
+
+function drawSkill(ctx,w,h,event,age,close){
+ if(age>3.2)return
+ const [title,line,,color]=event.skill
+ ctx.save()
+ ctx.globalAlpha=Math.min(1,(3.2-age)*4)
+ ctx.textAlign='center'
+ ctx.lineJoin='round'
+ ctx.strokeStyle='#0c1023'
+ ctx.lineWidth=6
+ ctx.font='900 '+Math.min(35,w*.055,h*.09)+'px "Malgun Gothic",sans-serif'
+ ctx.strokeText(title,w/2,Math.min(48,h*.13),w*.8)
+ ctx.fillStyle=color
+ ctx.fillText(title,w/2,Math.min(48,h*.13),w*.8)
+ if(close&&age>.55&&w>480){
+  ctx.font='bold 17px "Malgun Gothic",sans-serif'
+  ctx.fillStyle='white'
+  ctx.strokeText(line,w/2,h-49,w*.63)
+  ctx.fillText(line,w/2,h-49,w*.63)
+ }
+ ctx.restore()
+}
+
+// Select targets at release, using their actual track positions at that instant.
+function resolveSkill(e,runners,now){
+ const age=now-e.start
+ if(e.fired||age<1.25)return
+ e.fired=true
+ const rule={
+  panic:[2,17,-7,.72],peel:[1,13,-8,.65],gas:[3,10,-4,.3],
+  heart:[1,18,-6,.62],sale:[3,12,3,.35],parcel:[1,22,-7,.68]
+ }[e.id]
+ if(!rule)return
+ const [count,reach,amount,travel]=rule
+ const a=e.actor
+ const dist=r=>Math.hypot(r.meters-a.meters,1.65*(r.lane-a.lane))
+ const candidates=runners.filter(r=>r!==a&&r.meters<course&&dist(r)<=reach&&
+  (!['gas','peel'].includes(e.id)||r.meters<a.meters))
+ candidates.sort((r,s)=>dist(r)-dist(s))
+ for(const [i,target] of candidates.slice(0,count).entries()){
+  const launch=age+i*.16
+  const hit={target,launch,land:launch+travel,amount}
+  e.hits.push(hit)
+ }
+}
+function affected(e,r,age){
+ return e.hits.find(hit=>hit.target===r&&age>=hit.land&&age<hit.land+1.35)
+}
+function skillSpeed(e,r,t){
+ const a=t-e.start
+ if(r!==e.actor)return affected(e,r,a)?.amount??0
+ switch(e.id){
+  case 'brain':return a<1.18?-2:a<3.95?9:0
+  case 'panic':return a<1.35?9:a<2.25?1:5
+  case 'gas':return a<1?-3:a<2?15:2
+  case 'peel':return a<1.25?6:3
+  case 'phone':return a<1.4?-5:10
+  case 'skip':return a>.86&&a<1.46?26:0
+  case 'bus':return a<1.2?0:e.position===1?3:8
+  case 'office':return Math.min(10,a*2.6)
+  case 'wifi':return a<3.6?(a%.9<.4?-7:14):0
+  case 'heart':return a<1.9?0:e.hits.length?8:4
+  case 'sale':return a<3.5?6:0
+  case 'parcel':return a<1.3?-3:7
+  case 'evo':return a>.75?4:0
+ }
+ return 0
+}
+

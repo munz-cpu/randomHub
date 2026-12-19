@@ -4,6 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RandomHub | 랜덤 뽑기</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="race.css">
 <header><nav>
 <a href="index.html" aria-label="RandomHub 홈"><svg width="36" height="36" viewBox="0 0 40 40"><g transform="rotate(-13 20 20)"><rect x="3" y="3" width="34" height="34" rx="10" fill="#7251fa"/><g fill="white"><circle cx="12" cy="12" r="3.3"/><circle cx="20" cy="20" r="3.3"/><circle cx="28" cy="28" r="3.3"/></g></g></svg>Random<span>Hub</span></a>
 <button id="theme" aria-label="테마 변경"></button>
@@ -16,16 +17,51 @@
 <output aria-live="polite"></output><button id="draw"></button></div>
 </section>
 </main>
-<template id="presetUI">
- <div class="preset">
-  <select id="presets" aria-label="프리셋 불러오기"></select>
-  <button id="removePreset">삭제</button>
-  <textarea rows="4" aria-label="후보 목록" placeholder="쉼표 또는 줄바꿈으로 구분"></textarea>
-  <input id="presetName" placeholder="프리셋 이름" aria-label="프리셋 이름">
-  <button id="savePreset">저장</button>
-  <small id="summary" role="status"></small>
+
+<template id="raceUI">
+ <div class="raceHead"><h1>침팬지 대경주</h1><button id="sound" aria-pressed="false">효과음 켜기</button></div>
+ <audio id="ost" preload="auto" src="./Yaya Orchestra - JoJo Steel Ball Run - Full Theme [HQ].mp3"></audio>
+ <section class="stadium">
+  <div class="broadcast"><em>CHIMP CUP</em><strong id="commentary">출발 대기</strong><time>0.00 s</time></div>
+  <div class="raceView">
+   <button id="skipIntro" hidden>시네마틱 스킵 <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 2v12l9-6zm10 0h2v12h-2z"/></svg></button>
+  <div id="track">
+   <canvas aria-label="침팬지 경주 3D 중계"></canvas><canvas class="overlay" aria-hidden="true"></canvas>
+   <select aria-label="카메라"><option value="auto">자동 중계</option><option value="follow">선두 추적</option><option value="wide">와이드</option></select>
+  </div>
+  <aside id="standings" aria-label="실시간 순위">
+   <div class="rankHead"><strong>실시간 순위</strong><small id="finishCount"></small></div>
+   <ol id="rankList"></ol>
+  </aside>
+  </div>
+  <div class="ticker"><strong id="phase">READY</strong><div id="leaders"></div>
+   <button id="music" aria-pressed="true" title="Steel Ball Run">음악 끄기</button>
+   <button id="rankToggle" aria-controls="standings" aria-expanded="true">순위표</button>
+   <button id="screenGo">경주 시작</button>
+   <button id="fullscreen" aria-label="전체화면" aria-pressed="false" title="전체화면 (F)">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3H3V9M15 3H21V9M3 15V21H9M21 15V21H15"/></svg>
+   </button>
+  </div>
+ </section>
+ <div class="racePanels">
+  <section id="setup">
+   <h2>출전 명단 <small id="total"></small></h2>
+   <textarea aria-label="출전 명단" rows="3" spellcheck="false">망고*2, 키위, 바나나, 포도</textarea>
+   <p id="hint" role="status"></p>
+   <div class="saves"><select aria-label="프리셋 불러오기"></select><input placeholder="프리셋 이름" aria-label="프리셋 이름"><button id="save">저장</button><button id="remove">삭제</button></div>
+   <button id="go">경주 시작</button>
+  </section>
+  <section><h2>결승 기록</h2><ol id="podium" aria-live="polite"></ol></section>
  </div>
 </template>
+<script src="chimp-model.js"></script>
+<script src="gait.js"></script>
+<script src="race-events.js"></script>
+<script src="race-props.js"></script>
+<script src="race3d.js"></script>
+<script src="race-clock.js"></script>
+<script src="race-clips.js"></script>
+<script src="race.js"></script>
 <script src="effects.js"></script>
 <script src="champions.js"></script>
 <script src="brawlers.js"></script>

@@ -1,0 +1,76 @@
+// Cue points in seconds on the supplied Yaya Orchestra recording.
+const introSeconds=33,finishCue=256.70
+const raceSeconds=finishCue-introSeconds
+// Integral of a smooth speed increase, normalized to keep the finish cue fixed.
+const sprintStart=.65,sprintEnd=.95,gain=.65
+function racePace(fraction){
+ const span=sprintEnd-sprintStart
+ const u=Math.max(0,Math.min(1,(fraction-sprintStart)/span))
+ return fraction+gain*(span*u*u*u*(1-u/2)+Math.max(0,fraction-sprintEnd))
+}
+function raceClock(song,runners){
+ const first=Math.min(...runners.map(r=>r.end))
+ const rate=first/(raceSeconds*racePace(1))
+ const finalRate=rate*(1+gain)
+ for(const r of runners)r.record=raceSeconds+(r.end-first)/finalRate
+ let source=0,previous=performance.now(),crossed=null,stopped=false,resumed=false
+ let fallback=false,waiting=0
+ function play(){
+  song.play().catch(error=>{
+   if(error.name!=='AbortError')fallback=true
+  })
+ }
+ song.pause()
+ song.currentTime=0
+ song.volume=.34
+ play()
+ function clock(now){
+  const dt=Math.max(0,(now-previous)/1000)
+  previous=now
+  if(crossed===null){
+   const position=song.currentTime
+   waiting=position>source?0:waiting+dt
+   if(song.error||waiting>3)fallback=true
+   source=fallback?source+dt:Math.max(source,position)
+   if(source>=finishCue)crossed=now
+  }
+  const since=crossed===null?-1:(now-crossed)/1000
+  let elapsed=source-introSeconds
+  let mono=0
+  if(since>=0){
+   // Let the vocal attack through, then duck and hold the original playhead.
+   const pauseAt=.46,resumeAt=1.10,fade=.36
+   if(since>=pauseAt&&!stopped){
+    stopped=true
+    song.volume=0
+    song.pause()
+   }
+   if(since>=resumeAt&&!resumed){
+    resumed=true
+    if(!fallback)play()
+   }
+   const ramp=Math.max(0,Math.min(1,(since-resumeAt)/fade))
+   const down=Math.max(0,Math.min(1,(pauseAt-since)/.20))
+   mono=1-ramp
+   if(since<resumeAt+fade+.1)song.volume=.34*(down*down+ramp*ramp)
+   else if(song.volume!==.34)song.volume=.34
+   // Integral of a continuous speed ramp from 8% to normal speed.
+   elapsed=raceSeconds+.08*since+.92*(fade*ramp*ramp/2+Math.max(0,since-resumeAt-fade))
+  }
+  const t=since>=0?first+(elapsed-raceSeconds)*finalRate:
+   racePace(elapsed/raceSeconds)*raceSeconds*rate
+  return {elapsed,t,since,mono,intro:elapsed<0?source:null}
+ }
+ clock.skipIntro=()=>{
+  if(source>=introSeconds||song.currentTime>=introSeconds)return
+  source=introSeconds
+  waiting=0
+  previous=performance.now()
+  song.currentTime=introSeconds
+  if(song.paused&&!song.error){
+   fallback=false
+   play()
+  }
+ }
+ return clock
+}

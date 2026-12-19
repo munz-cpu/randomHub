@@ -1,0 +1,495 @@
+const cameraGLSL=`
+uniform vec3 eye,forward,rightDir,upDir;
+uniform vec2 lens;
+uniform float width;
+vec4 project(vec3 p){
+ vec3 v=p-eye;
+ float d=dot(v,forward);
+ return vec4(dot(v,rightDir)*lens.x,dot(v,upDir)*lens.y,d*1.0005-.1,d);
+}`
+const chimpVertex=`
+layout(location=0) in vec3 pos;
+layout(location=1) in vec2 uv;
+layout(location=2) in vec4 joint;
+layout(location=3) in vec4 weight;
+layout(location=4) in vec4 runner;
+uniform highp sampler2D joints;
+uniform float brainAge;
+uniform int rowOffset;
+out vec2 tex;
+out vec3 world;
+out vec2 buff;
+out vec3 capPoint;
+flat out vec2 material;
+vec3 pose(int k){
+ ivec2 addr=ivec2(k*3,gl_InstanceID+rowOffset);
+ vec4 p=vec4(pos,1.);
+ return vec3(dot(texelFetch(joints,addr,0),p),
+             dot(texelFetch(joints,addr+ivec2(1,0),0),p),
+             dot(texelFetch(joints,addr+ivec2(2,0),0),p));
+}
+void main(){
+
+ bool brain=uv.x == -90.;
+ bool actor=mod(runner.z,2.)>0.;
+ capPoint=vec3(pos.x,uv.y,pos.z-.194);
+ material=uv;
+ vec3 v=vec3(0);
+ for(int i=0;i<4;i++)if(weight[i]>.0001)v+=pose(int(joint[i]))*weight[i];
+ world=vec3(runner.x+v.z,v.y,runner.y-v.x);
+ if(brain){
+  float fly=max(0.,brainAge-1.44);
+  world+=vec3(-fly*4.,fly*(2.-6.*fly),.06);
+ }else if(actor&&uv.x < -9.){
+  float pop=smoothstep(.26,.67,brainAge)*(1.-smoothstep(1.15,1.48,brainAge));
+  world+=vec3(.35,.48,0.)*pop;
+ }
+ buff=vec2(mod(runner.z,2.),runner.w);
+ tex=uv;
+ gl_Position=project(world);
+}`
+const chimpFragment=`
+uniform sampler2D fur;
+in vec2 tex;
+in vec3 world;
+in vec2 buff;
+in vec3 capPoint;
+flat in vec2 material;
+out vec4 color;
+void main(){
+ vec3 n=normalize(cross(dFdx(world),dFdy(world)));
+ vec3 view=normalize(eye-world);
+ float rim=pow(1.-clamp(dot(n,view),0.,1.),3.);
+ float light=max(dot(n,normalize(vec3(.5,1.,.35))),0.);
+ vec3 base=texture(fur,tex).rgb;
+ if(material.x < -9.5-float(${chimpModel.capCount})){
+  int rgb=int(material.y);
+  vec3 paint=vec3((rgb>>16)&255,(rgb>>8)&255,rgb&255)/255.;
+  color=vec4(paint*(.76+.37*light)+.1*rim,1.);
+  return;
+ }
+ if(tex.x < -9.){
+  float a=atan(capPoint.z,capPoint.x);
+  float spot=fract(a*1.114+.5)-.5;
+  float center=.069+.016*cos(3.*a);
+  float dist=length(vec2(spot*.154,capPoint.y-center));
+  float cream=1.-smoothstep(.030,.035,dist);
+  vec3 orange=mix(vec3(.86,.24,.025),vec3(1.,.57,.055),smoothstep(.0,.115,capPoint.y));
+  base=mix(orange,vec3(1.,.935,.71),cream);
+  if(capPoint.y<.012)base=vec3(1.,.77,.44);
+  color=vec4(base*(.82+.35*light)+.085*rim,1.);
+  return;
+ }
+ color=vec4(base*(.97+light*.79)+vec3(.24,.36,.55)*rim+.04*light+vec3(1.,.56,.06)*(buff.x*.85+buff.y*.34)*rim,1.);
+}`
+const stadiumFragment=`
+in vec2 screen;
+out vec4 color;
+float hash(vec2 p){return fract(sin(dot(p,vec2(123.4,71.7)))*4318.27);}
+void main(){
+ vec3 ray=normalize(forward+rightDir*screen.x/lens.x+upDir*screen.y/lens.y);
+ vec3 col=mix(vec3(.58,.39,.54),vec3(.028,.057,.18),smoothstep(-.1,.49,ray.y));
+ float nearD=10000.;
+ if(ray.y<-.0001){
+  nearD=-eye.y/ray.y;
+  vec3 p=eye+nearD*ray;
+  float lane=(p.z+width)/1.65;
+  col=vec3(.047,.32,.22)+.035*mod(floor(p.x/3.),2.);
+  if(abs(p.z)<width){
+   col=mix(vec3(.68,.225,.15),vec3(.79,.305,.19),mod(floor(lane),2.));
+   col+=.032*hash(floor(p.xz*76.));
+   float line=abs(fract(lane+.5)-.5);
+   if(line<.019||abs(p.x)<.045||abs(p.x-${course}.)<.045)col=vec3(.99,.93,.81);
+   if(abs(p.x-${course}.32)<.28)col=vec3(.08+.9*mod(floor(p.x*7.)+floor(p.z*7.),2.));
+   if(mod(p.x,10.)<.085&&abs(fract(lane)-.5)<.18)col=vec3(1.,.81,.48);
+  }
+  col*=.94+.09*cos(p.x*.52);
+ }
+ for(int i=0;i<4;i++){
+  bool side=i<2;
+  float signD=i%2==0?1.:-1.;
+  float origin=side?eye.z:eye.x-${course/2}.;
+  float delta=(side?ray.z:ray.x)*signD;
+  float bound=side?width+15.:${course/2+22}.;
+  if(delta<.0001)continue;
+  float d=(bound-origin*signD)/delta;
+  vec3 wall=eye+ray*d;
+  wall.y*=1.65;
+  float u=side?wall.x:wall.z;
+  if(d>0.&&d<nearD&&wall.y<10.&&wall.y>=0.){
+   nearD=d;
+   float y=wall.y;
+   vec2 seat=vec2(u*2.6,y*2.9);
+   float seed=hash(floor(seat));
+   col=mix(vec3(.03,.035,.11),vec3(.27,.31,.52),seed);
+   if(fract(seat.y)<.25||mod(u,8.)<.6)col*=.35;
+   if(seed>.95)col=vec3(1.,.8,.47);
+   if(y<1.6)col=mod(u-y,3.)<1.?vec3(1.,.64,.04):vec3(.09,.11,.23);
+   if(abs(y-5.)<.21||y>9.55)col=vec3(.35,.8,1.);
+  }
+  if(d>0.&&d<nearD+.1){
+   vec2 l=vec2(mod(u+9.,18.)-9.,wall.y-12.);
+   if(abs(l.x)<.13&&wall.y>9.9&&wall.y<12.)col=vec3(.05);
+   if(abs(l.x)<2.6&&abs(l.y)<.7)col=vec3(1.)-.28*step(.86,fract(u*2.5));
+   col+=vec3(.56,.72,1.)*exp(-length(l*vec2(.38,.42)));
+  }
+ }
+ if(nearD>500.)nearD=0.;
+ color=vec4(mix(col,vec3(.48,.53,.68),min(.53,nearD*.003)),1.);
+}`
+
+function createBroadcast(track){
+ const canvas=track.querySelector('canvas'),hud=track.querySelector('.overlay'),ctx=hud.getContext('2d')
+ const gl=canvas.getContext('webgl2',{alpha:false,antialias:false})
+ if(!gl)throw Error('WebGL 2')
+ function program(v,f){
+  const p=gl.createProgram()
+  for(const [type,src] of [[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){
+   const s=gl.createShader(type)
+   gl.shaderSource(s,'#version 300 es\nprecision highp float;\n'+cameraGLSL+src)
+   gl.compileShader(s)
+   if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s))
+   gl.attachShader(p,s)
+  }
+  gl.linkProgram(p)
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p))
+  return p
+ }
+ const ground=program(`out vec2 screen;
+ void main(){
+  screen=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);
+  gl_Position=vec4(screen,0.,1.);
+ }`,stadiumFragment)
+ const shadow=program(`
+ layout(location=4) in vec4 runner;
+ out vec2 point;
+ void main(){
+  point=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);
+  gl_Position=project(vec3(runner.x+point.x*.85,.008,runner.y+point.y*.39));
+ }`,`in vec2 point;out vec4 color;
+ void main(){color=vec4(.07,.015,.025,.68*(1.-smoothstep(.16,1.,length(point))));}`)
+ const props=createProps(gl,program)
+ const rig=program(chimpVertex,chimpFragment)
+ gl.useProgram(rig)
+ gl.uniform1i(gl.getUniformLocation(rig,'joints'),1)
+ const palette=new Float32Array(200*jointCount*12)
+ gl.activeTexture(gl.TEXTURE1)
+ gl.bindTexture(gl.TEXTURE_2D,gl.createTexture())
+ gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA32F,jointCount*3,200)
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST)
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST)
+ gl.activeTexture(gl.TEXTURE0)
+ const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
+ const mesh=gl.createVertexArray()
+ gl.bindVertexArray(mesh)
+ gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
+ gl.bufferData(gl.ARRAY_BUFFER,decode(chimpModel.vertices),gl.STATIC_DRAW)
+ let offset=0
+ ;[3,2,4,4].forEach((size,i)=>{
+  gl.enableVertexAttribArray(i)
+  gl.vertexAttribPointer(i,size,gl.FLOAT,false,52,offset)
+  offset+=size*4
+ })
+ const indices=decode(chimpModel.indices)
+ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer())
+ gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW)
+ const instances=gl.createBuffer()
+ const rows=new Float32Array(200*4)
+ gl.bindBuffer(gl.ARRAY_BUFFER,instances)
+ gl.bufferData(gl.ARRAY_BUFFER,rows.byteLength,gl.DYNAMIC_DRAW)
+ gl.enableVertexAttribArray(4)
+ gl.vertexAttribPointer(4,4,gl.FLOAT,false,16,0)
+ gl.vertexAttribDivisor(4,1)
+ gl.bindTexture(gl.TEXTURE_2D,gl.createTexture())
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([48,37,34,255]))
+ const img=new Image()
+ img.onload=()=>{
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true)
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img)
+  // Keep the palette rows in instance order after flipping the fur texture.
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)
+  gl.generateMipmap(gl.TEXTURE_2D)
+  redraw()
+ }
+ img.src='data:image/jpeg;base64,'+chimpModel.texture
+ const norm=a=>a.map(v=>v/Math.hypot(...a))
+ const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0)
+ const minus=(a,b)=>a.map((v,i)=>v-b[i])
+ let focus=0,last=0,current=[],time=-4,active,scene
+ const mode=track.querySelector('select')
+ const locations=new Map()
+ function location(p,k){
+  if(!locations.has(p))locations.set(p,new Map())
+  const cache=locations.get(p)
+  if(!cache.has(k))cache.set(k,gl.getUniformLocation(p,k))
+  return cache.get(k)
+ }
+ const redraw=()=>draw(current,time,active,scene)
+ new ResizeObserver(redraw).observe(track)
+ mode.onchange=redraw
+ function draw(order,t,event,direction){
+  scene=direction
+  active=event
+  current=order;time=t
+  const w=track.clientWidth,h=track.clientHeight
+  if(!w||!h)return
+  const scale=Math.min(devicePixelRatio,1.2,1280/w,800/h)
+  if(canvas.width!==Math.round(w*scale)||canvas.height!==Math.round(h*scale)){
+   canvas.width=hud.width=Math.round(w*scale)
+   canvas.height=hud.height=Math.round(h*scale)
+   gl.viewport(0,0,canvas.width,canvas.height)
+   ctx.setTransform(scale,0,0,scale,0,0)
+  }
+  const n=order.length,lead=order[0],x=(lead?.progress||0)*course
+  const intro=scene?.intro
+  const opening=intro!=null
+  const finish=scene?.since>=0
+  const coast=r=>{
+   if(!finish||t<=r.end)return 0
+   const u=Math.min(1,(t-r.end)/1.12)
+   return 5.6*u*(2-u)
+  }
+  const age=event?t-event.start:0
+  const close=event&&mode.value==='auto'&&!reducedMotion.matches&&age<3.15
+  const subject=close?event.actor:lead
+  const rise=r=>Math.min(1,Math.max(0,(t-(r?.evolveAt??Infinity))/.55))
+  const lane=r=>(r.lane-(n+1)/2)*1.65
+  const target=t<=0||!lead?0:lane(lead)
+  const dt=Math.max(0,t-last)
+  focus=Math.abs(target-focus)>4||t<0?target:focus+(target-focus)*(1-Math.exp(-dt*8))
+  last=t
+  const wide=mode.value==='wide'||reducedMotion.matches
+  const overview=t<0||wide
+  const zoom=Math.max(1,1.35*h/w)
+  const span=Math.max(4,Math.min(13,n*1.05))*zoom
+  let offsetCam=[4.6,2.35,4.4],shot='TRACKING'
+  if(overview){offsetCam=[span*1.3,span*.82,Math.min(6,span*.53)];shot='WIDE'}
+  else if(mode.value==='auto'){
+   if(x<25){offsetCam=[6.5,1.1,2.15];shot='FRONT'}
+   else if(x<course-60&&x%95<56)offsetCam=[3.2,1.55,4.8]
+   else if(x<course-60){offsetCam=[-3,5.7,6];shot='AERIAL'}
+   else if(x<course-10){offsetCam=[3.25,.68,2.25];shot='SPRINT'}
+   else{
+    const a=Math.max(0,Math.min(1,(t-lead.end-.25)/1.45))
+    const blend=a*a*(3-2*a)
+    offsetCam=[course+1.8-x+1.55*blend,2.9-2.55*blend,5.8-4.94*blend]
+    shot=blend>.55?'WINNER':'FINISH'
+   }
+  }
+  if(close){
+   const swing=Math.min(1,age/2.65)
+   const radius=(3.65-1.16*Math.sin(Math.PI*swing)+.65*rise(subject))*Math.max(1,1.1*h/w)
+   const angle=.26+swing*1.02
+   offsetCam=[radius*Math.cos(angle),.33+.25*Math.cos(swing*6),radius*Math.sin(angle)]
+   if(event.id==='brain')offsetCam=[1.55,.44,2.95]
+   if(event.id==='gas')offsetCam=[-2.2,1.1,3.2]
+   if(event.id==='skip')offsetCam=[.2,1.2,5.4]
+   if(event.id==='bus')offsetCam=[.6,.9,5]
+   shot=event.evo?'EVOLUTION':'SKILL'
+  }
+  const center=[close?subject.progress*course:x,.54+.22*rise(subject),close?lane(subject):focus]
+  if(close&&['brain','phone'].includes(event.id))center[1]=.9
+  if(close&&['panic','parcel','heart'].includes(event.id))center[1]=.8
+  if(close&&event.hits.length){
+   const widen=Math.min(1,Math.max(0,(age-.82)/.7))
+   const target=event.hits[0].target
+   const dx=(target.progress-subject.progress)*course,dz=lane(target)-lane(subject)
+   const span=Math.max(4,Math.hypot(dx,dz)*Math.max(.86,h/w*1.3))
+   center[0]+=dx*.5*widen
+   center[2]+=dz*.5*widen
+   const view=[.4*span,.84*span,.94*span]
+   offsetCam=offsetCam.map((v,i)=>v+(view[i]-v)*widen)
+  }
+  let caption='',subtitle=''
+  if(opening){
+   const sweep=Math.min(9,(n-1)*.825)
+   const ease=f=>f*f*(3-2*f)
+   const s=reducedMotion.matches?0:intro
+   if(s<7){
+    const f=ease(s/7)
+    center[0]=22*(1-f)
+    offsetCam=[23-12*f,14-10*f,9-5*f]
+    caption='CHIMP CUP'
+    subtitle=course.toLocaleString()+' M   /   '+n+' RUNNERS'
+   }else if(s<15){
+    const f=ease((s-7)/8)
+    center[2]=sweep*(1-2*f)
+    offsetCam=[3.6,.29,1.45]
+    caption='STARTING GRID'
+    subtitle='출전 선수  ·  '+n+'마리'
+   }else if(s<24){
+    const i=Math.min(n-1,Math.floor((s-15)/3)*Math.max(1,Math.floor(n/3)))
+    const a=((s-15)%3)/3
+    center[2]=lane(order[i])
+    offsetCam=[2.75-.68*a,.14+.24*a,.98-a*1.52]
+    caption=order[i].name
+    subtitle='LANE '+order[i].lane+'   /   '+order[i].hat.name
+   }else{
+    const f=ease((s-24)/(introSeconds-24))
+    offsetCam=[span*1.15+6*(1-f),span*.57+4*(1-f),span*.45]
+    caption=s<introSeconds-3?'READY':String(Math.ceil(introSeconds-s))
+    subtitle=s<introSeconds-3?'출발선에 서세요':''
+   }
+  }else if(finish){
+   const remaining=order.filter(r=>r.progress<1)
+   const chase=scene.since>2.1&&remaining.length>=Math.max(2,Math.ceil(n*.25))
+   if(scene.outro){
+    center[0]=course+coast(lead)
+    center[2]=lane(lead)
+    offsetCam=[3.45,.36,1.16]
+    shot='WINNER'
+   }else if(chase&&!reducedMotion.matches){
+    const pack=remaining[Math.floor(remaining.length/2)]
+    center[0]=pack.progress*course
+    center[2]=lane(pack)
+    offsetCam=[4.8,3.2,5.6]
+    shot='TRACKING'
+   }else{
+    center[0]=course
+    center[1]=.61
+    center[2]=lane(lead)
+    offsetCam=[.06,2.45,5.8]
+    shot='PHOTO FINISH'
+   }
+  }
+  const eye=center.map((v,i)=>v+offsetCam[i])
+  const forward=norm(minus(center,eye)),rightDir=norm([-forward[2],0,forward[0]])
+  const upDir=[-rightDir[2]*forward[1],rightDir[2]*forward[0]-rightDir[0]*forward[2],rightDir[0]*forward[1]]
+  const lens=2.18
+  function use(p){
+   gl.useProgram(p)
+   const loc=k=>location(p,k)
+   for(const [k,v] of Object.entries({eye,forward,rightDir,upDir}))gl.uniform3fv(loc(k),v)
+   gl.uniform2f(loc('lens'),lens*h/w,lens)
+   gl.uniform1f(loc('width'),n*.825)
+  }
+  gl.disable(gl.DEPTH_TEST)
+  gl.clear(gl.DEPTH_BUFFER_BIT)
+  gl.bindVertexArray(null)
+  use(ground)
+  gl.drawArrays(gl.TRIANGLES,0,3)
+  ctx.clearRect(0,0,w,h)
+  const labels=[],anchors=new Map()
+  let count=0
+  for(const r of order){
+   const p=(r.progress||0)*course+coast(r),z=lane(r)
+   const d=minus([p,1.35+.5*rise(r),z],eye),depth=dot(d,forward)
+   if(depth<1.55||Math.abs(dot(d,rightDir))>depth*w/h/lens+1)continue
+   const u=w/2+dot(d,rightDir)*lens*h/(2*depth)
+   const v=h/2-dot(d,upDir)*lens*h/(2*depth)
+   if(v>h+30||v< -h*.8)continue
+   const power=t<0?0:Math.min(1,t*6,Math.max(0,1-(t-r.end)/1.12))
+   const hit=event&&affected(event,r,age)
+   const action=event?.actor===r?event.id:''
+   const base=count*jointCount*12
+   chimpGait(palette,count,p,r.lane,power,rise(r),action,age)
+   if(hit?.amount<0&&!reducedMotion.matches){
+    // Recoil the whole rig around the feet, keeping the runner in its lane.
+    const elapsed=age-hit.land
+    const angle=.42*Math.sin(elapsed*14)*Math.exp(-elapsed*3)
+    const c=Math.cos(angle),s=Math.sin(angle)
+    for(let i=base;i<base+jointCount*12;i+=12){
+     for(let j=i+4;j<i+8;j++){
+      const y=palette[j],z=palette[j+4]
+      palette[j]=c*y-s*z
+      palette[j+4]=s*y+c*z
+     }
+     palette[i+7]+=.55*Math.abs(s)
+    }
+   }
+   if(event&&(action||event.hits.some(hit=>hit.target===r))){
+    function jointPoint(key){
+     const offset=base+boneIndex.get(key)*12
+     const point=[...bind[key],1]
+     const [dx,dy,dz]=[0,4,8].map(j=>dot(point,palette.subarray(offset+j,offset+j+4)))
+     return [p+dz,dy,z-dx]
+    }
+    anchors.set(r,{hand:jointPoint('R_wrist'),head:jointPoint('head'),hip:jointPoint('pelvis')})
+   }
+   const cap=r.hat.id
+   rows.set([p,z,2*cap+(action?1:0),rise(r)],count++*4)
+   labels.push({r,u,v})
+  }
+  gl.bindVertexArray(mesh)
+  gl.bindBuffer(gl.ARRAY_BUFFER,instances)
+  if(count){
+   gl.bufferSubData(gl.ARRAY_BUFFER,0,rows,0,count*4)
+   use(shadow)
+   gl.enable(gl.BLEND)
+   gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)
+   gl.drawArraysInstanced(gl.TRIANGLES,0,3,count)
+   gl.disable(gl.BLEND)
+   gl.enable(gl.DEPTH_TEST)
+   gl.activeTexture(gl.TEXTURE1)
+   gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,jointCount*3,count,gl.RGBA,gl.FLOAT,palette)
+   gl.activeTexture(gl.TEXTURE0)
+   use(rig)
+   gl.uniform1f(location(rig,'brainAge'),event?.id==='brain'?age:-1)
+   const ranges=chimpModel.ranges,offset=location(rig,'rowOffset')
+   gl.uniform1i(offset,0)
+   gl.drawElementsInstanced(gl.TRIANGLES,ranges.body[1],gl.UNSIGNED_SHORT,0,count)
+   gl.disableVertexAttribArray(4)
+   for(let i=0;i<count;i++){
+    const r=labels[i].r
+    gl.uniform1i(offset,i)
+    gl.vertexAttrib4f(4,rows[i*4],rows[i*4+1],rows[i*4+2],rows[i*4+3])
+    const [start,size]=ranges[r.hat.id]
+    gl.drawElements(gl.TRIANGLES,size,gl.UNSIGNED_SHORT,start)
+    if(event?.id==='brain'&&event.actor===r&&age>=.74&&age<=1.97){
+     gl.drawElements(gl.TRIANGLES,ranges.brain[1],gl.UNSIGNED_SHORT,ranges.brain[0])
+    }
+   }
+   gl.enableVertexAttribArray(4)
+   if(event)props(use,event,age,anchors,lane)
+  }
+
+
+  ctx.textAlign='center'
+  ctx.font='bold 13px Arial, sans-serif'
+  const boxes=[]
+  for(const {r,u,v} of labels){
+   if(close||opening||finish&&!scene.outro)continue
+   const first=t>0&&r===lead
+   const text=(rise(r)===1?'진화 ':'')+(first?'1위  ':'')+r.lane+' · '+r.name
+   const length=Math.min(144,ctx.measureText(text).width+18)
+   const y=Math.max(36,v-15)
+   if(!first&&(u<12||u>w-12||y>h-35||boxes.some(b=>Math.abs(b.y-y)<25&&Math.abs(b.u-u)<(b.length+length)/2)))continue
+   boxes.push({u,y,length})
+   ctx.fillStyle=first?'#ffda58':'#0c1224dd'
+   ctx.beginPath()
+   ctx.roundRect(u-length/2,y-12,length,24,7)
+   ctx.fill()
+   ctx.fillStyle=first?'#181827':'white'
+   ctx.fillText(text,u,y+4,length-12)
+  }
+  if(opening){
+   const bar=Math.round(h*.088)
+   ctx.fillStyle='#000'
+   ctx.fillRect(0,0,w,bar)
+   ctx.fillRect(0,h-bar,w,bar)
+   const centered=intro<7||intro>=24
+   ctx.textAlign=centered?'center':'left'
+   const px=centered?w/2:24,py=centered?h*.49:h*.73
+   ctx.fillStyle='#fff'
+   ctx.shadowColor='#000'
+   ctx.shadowBlur=12
+   ctx.font='italic 1000 '+Math.min(w*.097,h*(centered?.16:.085))+'px Arial, sans-serif'
+   ctx.fillText(caption,px,py,w*.8)
+   ctx.fillStyle='#ffda58'
+   ctx.font='bold '+Math.min(20,w*.04)+'px Arial, sans-serif'
+   ctx.fillText(subtitle,px,py+32,w*.77)
+   ctx.shadowBlur=0
+   return
+  }
+  ctx.fillStyle='#091325df'
+  ctx.fillRect(12,h-37,184,26)
+  ctx.fillStyle='#ffda58'
+  ctx.fillText(shot+'   /   '+Math.floor(x)+' m',104,h-19)
+  ctx.fillRect(0,h-4,w*x/course,4)
+  if(event)drawSkill(ctx,w,h,event,age,close)
+ }
+ return draw
+}
+
+
+
