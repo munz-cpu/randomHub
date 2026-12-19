@@ -225,7 +225,8 @@ function startRace(){
    const busAge=event?.id==='bus'?t-event.start:-1
    const busStatus=busAge>=busTiming.stop&&r===event.actor&&busAge<busTiming.resume?'정차':
     busAge>=2.9&&r===event.kicker?'분노':''
-   const status=r.rank?'':busStatus||fallPose(r,t)?.label||
+   const frozen=timeFrozen(event,t)
+   const status=r.rank?'':frozen?(event.actor===r?'독주':'정지'):busStatus||fallPose(r,t)?.label||
     (reaction?(t<reaction.release?'피격':'분노'):'')
    const badge=row.children[1].lastElementChild
    if(badge.textContent!==status){
@@ -482,7 +483,7 @@ function startRace(){
    const scene=clock(now)
    const {t,elapsed,since,intro}=scene
    if(since<0){
-    const target=currentVoice ? .35 : 1
+    const target=timeFrozen(previous,t) ? .09 : currentVoice ? .35 : 1
     duck+=(target-duck)*(target<duck ? .4 : .09)
     if(Math.abs(target-duck)<.002)duck=target
     if(Math.abs(ost.volume-.34*duck)>.0001)ost.volume=.34*duck
@@ -520,7 +521,22 @@ function startRace(){
    if(!standings.hidden||since>=0)for(const r of runners)updateReel(r,t)
    playItems(t)
    const event=events.find(e=>t>=e.start&&t<e.start+4.4)
-   if(event&&event!==previous){
+   if(event?.id==='timeStop'){
+    if(event!==previous){
+     stopVoice()
+     effectNote(330,880,0,.42,'triangle')
+    }
+    if(timeFrozen(event,t)&&!event.sounded){
+     event.sounded=true
+     call(11,.26)
+    }
+    if(t>=event.thaw&&!event.released){
+     event.released=true
+     stopVoice()
+     effectNote(880,165,0,.42,'triangle')
+     lastCheer=t
+    }
+   }else if(event&&event!==previous){
     const calls={brain:1,panic:7,gas:5,phone:2,bus:6,office:4,wifi:3,
      heart:9,sale:1,skip:8,parcel:5,peel:4,evo:6}
     skillSound(event.id)
@@ -560,7 +576,7 @@ function startRace(){
    if(now-lastHud>=100||previous!==event||(!finished&&lead.progress===1)){
     lastHud=now
     $('#leaders').textContent=order.slice(0,3).map((r,i)=>(i+1)+'위 '+r.name).join('    /    ')
-    $('#phase').textContent=scene.mono?'PHOTO':event?'SKILL':lead.progress>.85?'FINAL':'LIVE'
+    $('#phase').textContent=scene.mono?'PHOTO':event?.id==='timeStop'?'TIME STOP':event?'SKILL':lead.progress>.85?'FINAL':'LIVE'
    }
    previous=event
    while(finished<order.length&&order[finished].progress===1){

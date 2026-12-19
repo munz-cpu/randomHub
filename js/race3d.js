@@ -51,6 +51,7 @@ void main(){
 }`
 const chimpFragment=`
 uniform sampler2D fur;
+uniform float stopped;
 in vec2 tex;
 in vec3 world;
 in vec2 buff;
@@ -84,11 +85,17 @@ void main(){
  color=vec4(base*(.97+light*.79)+vec3(.24,.36,.55)*rim+.04*light+vec3(1.,.56,.06)*(buff.x*.85+max(buff.y,0.)*.34)*rim,1.);
  float rage=max(0.,-buff.y);
  color.rgb=mix(color.rgb,vec3(.66+.42*light+.34*rim,.035,.012)+base*.37,rage*.32);
+ if(stopped>0.){
+  vec3 ice=vec3(.46,.74,1.)*(.14+dot(color.rgb,vec3(.3,.6,.1)));
+  if(buff.y>1.5)color.rgb+=stopped*vec3(1.,.68,.12)*(.18+rim);
+  else color.rgb=mix(color.rgb,ice,stopped);
+ }
 }`
 const stadiumFragment=`
 in vec2 screen;
 uniform vec4 terrain;
 uniform int surfaceType;
+uniform float stopped;
 out vec4 color;
 float hash(vec2 p){return fract(sin(dot(p,vec2(123.4,71.7)))*4318.27);}
 // Integrate the painted width over one pixel, even across multiple distant lanes.
@@ -177,7 +184,51 @@ void main(){
  }
  if(nearD==10000.)nearD=0.;
  color=vec4(mix(col,vec3(.48,.53,.68),min(.53,nearD*.003)),1.);
+ color.rgb=mix(color.rgb,vec3(.29,.54,.84)*dot(color.rgb,vec3(.3,.6,.1)),stopped*.92);
 }`
+
+function drawTimeStop(ctx,w,h,event,t,rank){
+ const left=event.thaw-t, charge=t<event.freeze
+ const radius=Math.min(w,h)*.38
+ ctx.save()
+ ctx.translate(w/2,h/2)
+ ctx.globalAlpha=Math.min(1,(t-event.start)*6,Math.max(0,1+left/.65))
+ ctx.strokeStyle='#ffe391'
+ ctx.lineWidth=2
+ for(let i=0;i<60;i++){
+  if(charge||reducedMotion.matches||i<60*left/timeStop.seconds){
+   ctx.beginPath()
+   ctx.moveTo(0,-radius)
+   ctx.lineTo(0,-radius+(i%5?4:12))
+   ctx.stroke()
+  }
+  ctx.rotate(Math.PI/30)
+ }
+ const wave=t-(left>0?event.freeze:event.thaw)
+ if(!reducedMotion.matches&&wave>=0&&wave<.42){
+  ctx.strokeStyle=left>0?'#c2faff':'#fff2ae'
+  ctx.lineWidth=6*(1-wave/.42)
+  ctx.beginPath()
+  ctx.arc(0,0,wave*Math.hypot(w,h)*1.2,0,Math.PI*2)
+  ctx.stroke()
+ }
+ ctx.textAlign='center'
+ ctx.shadowColor='#000'
+ ctx.shadowBlur=5
+ ctx.lineWidth=4
+ ctx.strokeStyle='#101629'
+ const title=charge?'시간 정지!':left>0?'시간 정지  '+left.toFixed(1)+'s':'정지 해제'
+ ctx.font='900 23px sans-serif'
+ ctx.fillStyle='#ffe391'
+ ctx.strokeText(title,0,h*.28)
+ ctx.fillText(title,0,h*.28)
+ ctx.font='700 15px sans-serif'
+ ctx.fillStyle='white'
+ const caption=fitRaceName(ctx,event.actor.name,w*.4)+'   '+event.position+'위 → '+rank+'위'
+ ctx.strokeText(caption,0,h*.28+23)
+ ctx.fillText(caption,0,h*.28+23)
+ ctx.restore()
+}
 
 function fitRaceName(ctx,text,width){
  if(ctx.measureText(text).width<=width)return text
@@ -423,6 +474,8 @@ function createBroadcast(track){
    return r.finishSpeed*(r.stopAt-r.end)*(1-(1-u)**3)/3
   }
   const age=event?t-event.start:0
+  const clockEvent=event?.id==='timeStop'
+  const stopped=clockEvent?eased((t-event.freeze+.14)/.22)*(1-eased((t-event.thaw)/.48)):0
   const automatic=mode.value==='auto'&&!reducedMotion.matches
   const portrait=automatic&&scene?.portrait
   // At high speed an entire skill cutaway can last only a few frames.
@@ -430,7 +483,7 @@ function createBroadcast(track){
   const victim=cutaways&&scene?.reaction?.runner
   const bus=event?.id==='bus'&&event.stopX!=null
   const kickShot=bus&&event.kicker&&age>=busTiming.resume
-  const close=cutaways&&!victim&&event&&age<(bus?4.35:3.15)
+  const close=!victim&&event&&(clockEvent?automatic&&!portrait&&!finish:cutaways&&age<(bus?4.35:3.15))
   // Hold a particular runner for the entire shot even as places change.
   const slot=scene?.fieldShot
   const pack=cutaways&&!victim&&!close&&slot!=null&&n>1
@@ -475,6 +528,10 @@ function createBroadcast(track){
     offsetCam=[-1.25,1.38,side*6.35].map(v=>v*zoom)
    }
    shot=event.evo?'EVOLUTION':'SKILL'
+   if(clockEvent){
+    offsetCam=(age<timeStop.windup?[2.74,.28,1.3]:[3.1,2.35,5.3]).map(v=>v*zoom)
+    shot='TIME STOP'
+   }
   }
   const center=[(subject?.progress||0)*course,.54+.22*rise(subject),close?lane(subject):focus]
   if(close&&bus){
@@ -535,7 +592,8 @@ function createBroadcast(track){
    center[1]=section.height>1.5?1.68:.92
    if(section.height>1.5)offsetCam=[3,2.45,7.3]
   }
-  if(close&&!bus){
+  if(close&&clockEvent)center[1]=.88
+  if(close&&!bus&&!clockEvent){
    const lift={panic:.21,parcel:.25,heart:.25,phone:.44,wifi:.48,skip:.64,evo:.72,
     sale:.4,peel:.36,office:.38,gas:.22,brain:.42}[event.id]??0
    center[1]=.54+.22*rise(subject)+lift
@@ -617,6 +675,7 @@ function createBroadcast(track){
   gl.clear(gl.DEPTH_BUFFER_BIT)
   gl.bindVertexArray(null)
   use(ground)
+  gl.uniform1f(location(ground,'stopped'),stopped)
   gl.uniform4f(location(ground,'terrain'),...(section?.color??[0,0,0]),section?.start??-500)
   gl.uniform1i(location(ground,'surfaceType'),({mud:1,ice:2,turbo:3})[section?.id]??0)
   gl.drawArrays(gl.TRIANGLES,0,3)
@@ -683,7 +742,8 @@ function createBroadcast(track){
     anchors.set(r,{hand:jointPoint('R_wrist'),left:jointPoint('L_wrist'),head:jointPoint('head'),hip:jointPoint('pelvis')})
    }
    const cap=r.hat.id
-   rows.set([p,z,2*cap+(action&&!impact?1:0),rage?-rage:rise(r)],count++*4)
+   const caster=clockEvent&&event.actor===r
+   rows.set([p,z,2*cap+(action&&!impact?1:0),caster?1+stopped:rage?-rage:rise(r)],count++*4)
    let body=null
    if(scene?.pass&&(r===scene.pass.from||r===scene.pass.to)){
     const point=minus([p,.47+.24*rise(r)+jump,z],eye)
@@ -714,6 +774,7 @@ function createBroadcast(track){
    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,jointCount*3,count,gl.RGBA,gl.FLOAT,palette)
    gl.activeTexture(gl.TEXTURE0)
    use(rig)
+   gl.uniform1f(location(rig,'stopped'),stopped)
    gl.uniform1f(location(rig,'brainAge'),event?.id==='brain'?age:-1)
    const ranges=chimpModel.ranges,offset=location(rig,'rowOffset')
    gl.uniform1i(offset,0)
@@ -731,7 +792,7 @@ function createBroadcast(track){
    }
    gl.enableVertexAttribArray(4)
    const items=!portrait&&t>=0&&!finish&&lead?.items
-   if(event||section||items)props(use,event,age,anchors,lane,section,viewX,center[2],n,t,items?order:null)
+   if(event||section||items)props(use,event,age,anchors,lane,section,viewX,center[2],n,timeFrozen(event,t)?event.freeze:t,items?order:null)
   }
 
 
@@ -859,7 +920,8 @@ function createBroadcast(track){
    courseMarker(ctx,w,h,standings,next.title,next.start-distance,
     dot(entrance,rightDir),dot(entrance,upDir),dot(entrance,forward),lens)
   }
-  if(!scene?.quick&&!victim&&event&&(!locked||event.actor===selected))drawSkill(ctx,w,h,event,age,close)
+  if(clockEvent)drawTimeStop(ctx,w,h,event,t,order.indexOf(event.actor)+1)
+  else if(!scene?.quick&&!victim&&event&&(!locked||event.actor===selected))drawSkill(ctx,w,h,event,age,close)
  }
  return draw
 }

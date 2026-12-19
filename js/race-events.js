@@ -99,7 +99,25 @@ function fieldShots(events,shots,finish){
  }
  return windows
 }
-function planRace(runners){
+// A field event, independent of each runner's single personal skill.
+const timeStop={windup:1,seconds:2.7,skill:['시간 정지','나만 출근하는 세상',null,'#ffe493','timeStop']}
+function timeFrozen(event,t){
+ return event?.id==='timeStop'&&t>=event.freeze&&t<event.thaw
+}
+function tryTimeStop(runners,now){
+ // Wait for a clear stretch so no one loses an item or a recovery while frozen.
+ if(runners.some(r=>r.held?.end>now||r.reactions.at(-1)?.end>now||
+  r.falls.at(-1)?.end>now||(r.items[r.itemIndex]?.x??Infinity)-r.meters<60||
+  r.layout.some(s=>r.meters<s.start+120&&r.meters+18>s.start)))return null
+ const order=[...runners].sort((a,b)=>b.meters-a.meters)
+ const candidates=order.slice(1).filter(r=>!r.layout.some(s=>r.meters<s.start+120&&r.meters+55>s.start))
+ if(!candidates.length)return null
+ const actor=candidates[rand(candidates.length)]
+ const freeze=Math.round((now+timeStop.windup)*stepHz)/stepHz
+ return {id:'timeStop',skill:timeStop.skill,actor,start:now,freeze,
+  thaw:Math.round((freeze+timeStop.seconds)*stepHz)/stepHz,hits:[],position:order.indexOf(actor)+1}
+}
+function planRace(runners,allowStop=Math.random()<.65){
  const events=[],bag=[]
  const layout=newCourse()
  let active=null
@@ -118,6 +136,8 @@ function planRace(runners){
  const maxSkills=Math.min(14,Math.max(4,Math.round(n*.65)))
  const slots=n<=5?Math.min(4,eligible.size):minSkills+rand(maxSkills-minSkills+1)
  const evolveNumber=Math.random()<.7?rand(slots):-1
+ let stopStep=allowStop&&n>1?Math.round(course*(.28+Math.random()*.32)):Infinity
+ let used=0
  let next=slots?Math.round((course-100)/(slots+1))+rand(32):-1,left=runners.length
  for(let step=0;left;step++){
   const now=step/stepHz
@@ -125,7 +145,7 @@ function planRace(runners){
    const order=[...runners].sort((a,b)=>b.meters-a.meters)
    const front=order[0].meters
    if(front<course-48){
-    const evo=events.length===evolveNumber
+    const evo=used===evolveNumber
     const candidates=order.filter(r=>eligible.has(r))
     const chasing=candidates.filter(r=>r!==order[0]&&front-r.meters<34)
     const pool=!evo&&chasing.length&&Math.random()<.82?chasing:candidates
@@ -138,10 +158,25 @@ function planRace(runners){
     actor.skill=event
     if(evo)actor.evolveAt=now+.75
     events.push(event)
-    next=events.length<slots?next+Math.max(120,Math.round((course-100)/(slots+1)))+rand(14):-1
+    next=++used<slots?next+Math.max(120,Math.round((course-100)/(slots+1)))+rand(14):-1
    }
   }
   if(active&&now>=active.start+4.4)active=null
+  if(!active&&step>=stopStep&&step<course*.84&&(next<0||next-step>=65)){
+   const stop=tryTimeStop(runners,now)
+   if(stop){
+    active=stop
+    events.push(stop)
+    stopStep=Infinity
+   }else stopStep=step+5
+  }
+  if(timeFrozen(active,now)){
+   for(const r of runners){
+    if(r===active.actor)r.meters+=11/stepHz
+    r.samples.push(r.meters)
+   }
+   continue
+  }
   if(active)resolveSkill(active,runners,now)
   stepItems(runners,now)
   for(const r of runners){

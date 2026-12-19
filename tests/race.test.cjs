@@ -119,3 +119,22 @@ test('short races keep the winner in the finish shot and scale the other records
  assert.ok(after.elapsed>runners[1].record)
  assert.ok(runners[1].record<10.1)
 })
+
+test('time stop only advances one challenger and leaves solo races alone',()=>{
+ const runners=Array.from({length:5},(_,i)=>({lane:i+1}))
+ const restore=runInNewContext('(()=>{const old=Math.random;Math.random=()=>.4;return ()=>Math.random=old})()',game)
+ try{
+  const stops=game.planRace(runners,true).filter(e=>e.id==='timeStop')
+  assert.equal(stops.length,1)
+  const [e]=stops
+  assert.ok(e.position>1)
+  assert.equal(game.timeFrozen(e,e.thaw),false)
+  const start=Math.round(e.freeze*10),end=Math.round(e.thaw*10)
+  assert.equal(end-start,27)
+  for(const r of runners){
+   const distance=r.samples[end]-r.samples[start]
+   assert.ok(Math.abs(distance-(r===e.actor?29.7:0))<1e-6)
+  }
+  assert.ok(!game.planRace([{}],true).some(e=>e.id==='timeStop'))
+ }finally{restore()}
+})

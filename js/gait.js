@@ -46,7 +46,8 @@ function chimpGait(buffer,row,distance,seed,drive,upright=0,action='',age=0,fall
  const stand=win?ramp(0,.46):0
  const salute=win?ramp(1.31,1.68):0
  const pump=salute*(1-ramp(5.12,5.55))*Math.sin((age-1.5)*13)
- upright=Math.max(upright,stand,hail,kick,cheer)
+ const cast=action==='timeStop'?ramp(0,.44)*(1-ramp(1,1.37)):0
+ upright=Math.max(upright,stand,hail,kick,cheer,cast)
  if(receiving||['sale','office','skip','peel','wifi'].includes(action))upright=Math.max(upright,.84*gesture)
  const liftArm=ramp(.12,.72)*(1-ramp(1.6,2.05))
  const grab=action==='brain'||action==='phone'
@@ -136,6 +137,9 @@ function chimpGait(buffer,row,distance,seed,drive,upright=0,action='',age=0,fall
     endZ+=(z-endZ)*amount
    }
    switch(action){
+    case 'timeStop':
+     reachTo(start[1]+(right?.55:.03),start[2]+(right?.22:.58),cast)
+     break
     case 'peel':
      if(right)reachTo(neck[1]+.03,neck[2]+.17,ramp(.05,.4)*(1-ramp(.85,1.25)))
      break
