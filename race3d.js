@@ -82,7 +82,7 @@ void main(){
  }
  color=vec4(base*(.97+light*.79)+vec3(.24,.36,.55)*rim+.04*light+vec3(1.,.56,.06)*(buff.x*.85+max(buff.y,0.)*.34)*rim,1.);
  float rage=max(0.,-buff.y);
- color.rgb=mix(color.rgb,vec3(.66+.42*light+.34*rim,.035,.012)+base*.37,rage);
+ color.rgb=mix(color.rgb,vec3(.66+.42*light+.34*rim,.035,.012)+base*.37,rage*.32);
 }`
 const stadiumFragment=`
 in vec2 screen;
@@ -237,6 +237,68 @@ function courseMarker(ctx,w,h,standings,title,meters,side,up,depth,lens){
  ctx.restore()
 }
 
+// Post-race choreography only. Never write back to progress or finish records.
+function podiumBrawl(mob,lead,age,lane,coast,ease){
+ const actors=new Map()
+ const x=course+coast(lead),z=lane(lead)
+ const calm=reducedMotion.matches
+ const launch=age-7.77
+ const roll=ease(launch/1.18)
+ const hit=age>=6.51&&launch<0
+ const wobble=hit&&!calm?Math.sin((age-6.51)*20):0
+ const down=ease(launch/.24)
+ actors.set(lead,{
+  x:x+(calm?.75:2.1)*roll,z:z+.09*wobble,yaw:0,stand:1,
+  jump:calm?0:Math.abs(wobble)*.13,
+  impact:hit,fall:launch>=0?{down,roll:!calm,angle:(calm?0:2*Math.PI*roll)+.36*down,
+   bounce:calm?0:.25*Math.sin(Math.PI*roll)+.07*Math.abs(Math.sin(roll*Math.PI*4))}:null
+ })
+ mob.forEach((r,i)=>{
+  const angle=mob.length===1?.94:(i/(mob.length-1)-.5)*2.68
+  const a=Math.cos(angle),b=Math.sin(angle)
+  const approach=ease((age-1.15)/2.04)
+  const rush=ease((age-5.58-i*.055)/.85)
+  const retreat=ease((age-7.85)/.72)
+  const anger=4.58+i*.115
+  const rage=ease((age-anger)/.22)*(1-ease((age-7.8)/.75))
+  const startX=course+coast(r),startZ=lane(r)
+  const dx=x-3.45*a-startX,dz=z+3.45*b-startZ
+  const lunge=calm?0:.095*Math.sin(age*20+i)*rush*(1-retreat)
+  const travel=2.76*rush+lunge-.58*retreat
+  const px=startX+dx*approach+a*travel,pz=startZ+dz*approach-b*travel
+  const face=Math.atan2(z-pz,x-px)
+  const walk=Math.atan2(dz,dx)
+  const move=Math.sin(Math.PI*approach)+Math.sin(Math.PI*rush)
+  actors.set(r,{x:px,z:pz,yaw:walk*ease(approach*4)*(1-ease((approach-.7)/.3))+face*ease((approach-.7)/.3),
+   stride:move,steps:Math.hypot(dx,dz)*approach+travel,
+   stand:ease((age-2.9)/.56)*(1-Math.sin(Math.PI*rush)),rage,anger,
+   jump:calm?0:.26*Math.sin(Math.PI*rush),swat:age>=6.23&&age<8.23})
+ })
+ return actors
+}
+
+// Only blend consecutive leader shots. Both runners keep moving during the pan.
+function leaderPan(){
+ let previous,mode,from,start,duration
+ return (runner,view,now,center,lane,rise)=>{
+  if(!runner||view!==mode||now<start)from=null
+  else if(previous&&previous!==runner){
+   from=previous
+   start=now
+   duration=Math.min(.85,.4+.035*Math.abs(lane(from)-lane(runner)))
+  }
+  previous=runner
+  mode=view
+  if(!from)return
+  const u=Math.min(1,(now-start)/duration)
+  const remaining=1-u*u*(3-2*u)
+  center[0]+=(from.progress-runner.progress)*course*remaining
+  center[1]+=.22*(rise(from)-rise(runner))*remaining
+  center[2]+=(lane(from)-lane(runner))*remaining
+  if(u===1)from=null
+ }
+}
+
 function createBroadcast(track){
  const standings=document.getElementById('standings')
  const canvas=track.querySelector('canvas'),hud=track.querySelector('.overlay'),ctx=hud.getContext('2d')
@@ -316,6 +378,7 @@ function createBroadcast(track){
  const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0)
  const minus=(a,b)=>a.map((v,i)=>v-b[i])
  let packRunner,packSlot=-1
+ const panLeader=leaderPan()
  let current=[],time=-4,active,scene
  const mode=track.querySelector('select')
  const locations=new Map()
@@ -376,6 +439,8 @@ function createBroadcast(track){
   const subject=victim|| (portrait?portrait.runner:locked?selected:close?event.actor:pack?packRunner:tracked)
   const rise=r=>Math.min(1,Math.max(0,(t-(r?.evolveAt??Infinity))/.55))
   const lane=r=>(r.lane-(n+1)/2)*1.65
+  const brawl=scene?.mob?.length&&victory>=1.15?podiumBrawl(scene.mob,lead,victory,lane,coast,eased):null
+  const groupShot=brawl&&victory>=3.25
   const focus=t<=0||!tracked?0:lane(tracked)
   const wide=mode.value==='wide'||reducedMotion.matches
   const overview=t<0||wide
@@ -446,6 +511,8 @@ function createBroadcast(track){
    offsetCam=[2.65*zoom,.12,0]
    shot=reaction&&t>=reaction.release?'RAGE':'IMPACT'
   }
+  const following=t>0&&!opening&&!finish&&!locked&&!wide&&!portrait&&!victim&&!close&&!pack
+  panLeader(following?tracked:null,mode.value,scene?.elapsed??t,center,lane,rise)
   const viewX=center[0]
   const sectionAt=pos=>lead?.layout?.find(s=>pos>=s.start-42&&pos<=s.start+162)
   const section=sectionAt(viewX)
@@ -496,6 +563,12 @@ function createBroadcast(track){
     center[1]=.61+.22*rise(lead)+pose*(.57-.22*rise(lead))
     center[2]=lane(lead)
     offsetCam=[3.58*zoom,.1,.56*zoom]
+    if(groupShot){
+     const wideShot=victory<5.6
+     center[0]+=wideShot?-1.2:.68
+     center[1]=wideShot?1.06:.67
+     offsetCam=(wideShot?[6.5,2.65,2.3]:[4.25,1.92,2.35]).map(v=>v*zoom)
+    }
     shot='WINNER'
    }else if(chase&&!reducedMotion.matches){
     const pack=remaining[Math.floor(remaining.length/2)]
@@ -533,11 +606,14 @@ function createBroadcast(track){
   const labels=[],anchors=new Map()
   let count=0
   for(const r of order){
-   const p=(r.progress||0)*course+coast(r),z=lane(r)
+   const actor=brawl?.get(r)
+   const p=actor?.x??(r.progress||0)*course+coast(r),z=actor?.z??lane(r)
    const motion=section?courseMotion(r,p,t):null
-   const fall=fallPose(r,t)
-   const jump=fall?.jump??motion?.jump??0
-   const tagHeight=victory>=0&&r===lead?1.93+victoryPose(victory).jump:1.35+.5*rise(r)+jump
+   const fall=actor?.fall??fallPose(r,t)
+   const jump=actor?.jump??fall?.jump??motion?.jump??0
+   const tagHeight=victory>=0&&r===lead?
+    1.93+victoryPose(victory).jump-1.08*(actor?.fall?.down??0):
+    1.35+.5*(actor?.stand??rise(r))+jump
    const d=minus([p,tagHeight,z],eye),depth=dot(d,forward)
    if(depth<1.55||Math.abs(dot(d,rightDir))>depth*w/h/lens+1)continue
    const u=w/2+dot(d,rightDir)*lens*h/(2*depth)
@@ -545,11 +621,13 @@ function createBroadcast(track){
    if(r!==portrait?.runner&&(v>h+30||v< -h*.8))continue
    const power=t<0?0:Math.min(1,t*6,1-braking(r)**3)
    const reaction=reactionAt(r,t)
-   const rage=reaction&&t>=reaction.release?Math.min(1,(t-reaction.release)*9,(reaction.end-t)*4):0
-   const action=victory>=0&&r===lead?'victory':event?.actor===r?event.id:''
+   const rage=actor?.rage??(reaction&&t>=reaction.release?Math.min(1,(t-reaction.release)*9,(reaction.end-t)*4):0)
+   const action=actor?.swat?'swat':victory>=0&&r===lead?'victory':event?.actor===r?event.id:''
    const base=count*jointCount*12
    const stride=power*(1-.75*(motion?.slide??0))*(1-.66*Math.min(1,jump))
-   chimpGait(palette,count,p,r.lane,stride,rise(r),fall?'':action,action==='victory'?victory:age,fall)
+   const poseAge=action==='victory'?victory:actor?.swat?victory-6.23:age
+   chimpGait(palette,count,actor?.steps??p,r.lane,actor?.stride??stride,Math.max(rise(r),actor?.stand??0),fall?'':action,poseAge,fall)
+   if(actor?.yaw)faceRunner(palette,base,actor.yaw)
    if(jump)for(let j=base+7;j<base+jointCount*12;j+=12)palette[j]+=jump
    if(!fall&&reaction&&t-reaction.start<.72&&!reducedMotion.matches){
     // Recoil the whole rig around the feet, keeping the runner in its lane.
@@ -583,11 +661,12 @@ function createBroadcast(track){
     body=[w/2+dot(point,rightDir)*scale,h/2-dot(point,upDir)*scale]
    }
    let mark=null
-   if(reaction){
+   if(reaction||actor?.impact||(actor?.rage>0&&victory<6.35)){
     const j=base+boneIndex.get('head')*12,point=[...bind.head,1]
     const [dx,dy,dz]=[0,4,8].map(k=>dot(point,palette.subarray(j+k,j+k+4)))
     const rel=minus([p+dz,dy,z-dx],eye),scale=lens*h/(2*dot(rel,forward))
-    mark={x:w/2+dot(rel,rightDir)*scale,y:h/2-dot(rel,upDir)*scale,scale,reaction}
+    mark={x:w/2+dot(rel,rightDir)*scale,y:h/2-dot(rel,upDir)*scale,scale,reaction:reaction??{
+     start:t-(victory-6.51)%.31,release:actor.impact?Infinity:t-1,end:t+1}}
    }
    labels.push({r,u,v,fall,body,mark})
   }
@@ -643,6 +722,7 @@ function createBroadcast(track){
   const priority=featured?labels.find(label=>label.r===subject):null
   const tags=priority?[priority,...labels.filter(label=>label!==priority)]:labels
   for(const {r,u,v,fall} of tags){
+   if(groupShot&&r!==lead)continue
    if(opening&&intro>=15&&intro<24)continue
    const main=featured&&r===subject
    if(locked&&!main)continue
@@ -665,7 +745,7 @@ function createBroadcast(track){
    ctx.fillStyle=first||main?'#181827':'white'
    ctx.fillText(text,tx,y+4)
   }
-  if(!finish&&!opening)for(const {r,mark} of labels){
+  if(groupShot||(!finish&&!opening))for(const {r,mark} of labels){
    if(mark&&(!victim||victim===r))drawReaction(ctx,mark,t,r===victim||r===selected,r.name,w,h)
   }
   if(!victim&&scene?.pass&&!finish&&!event&&!reducedMotion.matches){
@@ -707,6 +787,7 @@ function createBroadcast(track){
    return
   }
   if(victory>=0){
+   if(groupShot&&victory<9.05)return
    ctx.save()
    ctx.globalAlpha=eased(victory/.5)
    ctx.shadowColor='#000'

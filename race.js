@@ -500,7 +500,11 @@ function startRace(){
     stadium.style.filter=''
     $('#phase').textContent='WINNER'
     const celebrateAt=Math.max(1.35,(lead.stopAt-t)/scene.finalRate-.18)
-    const duration=Math.max(celebrateAt+5.6,...order.map(r=>(r.stopAt-t)/scene.finalRate))
+    const mob=order.slice(1).sort((a,b)=>Math.abs(a.lane-lead.lane)-Math.abs(b.lane-lead.lane))
+     .slice(0,5).sort((a,b)=>a.lane-b.lane)
+    const duration=Math.max(celebrateAt+(mob.length?9.65:5.6),...order.map(r=>(r.stopAt-t)/scene.finalRate))
+    let cue=0
+    const cues=[4.72,5.66,6.51,6.83,7.14,7.46,7.77]
     let cheering=false
     function victory(frame){
      const outro=(frame-now)/1000
@@ -509,7 +513,17 @@ function startRace(){
       cheering=true
       call(10,.19)
      }
-     draw(order,t+outro*scene.finalRate,null,{...scene,outro,victoryTime})
+     while(mob.length&&victoryTime>=cues[cue]){
+      const beat=cue++
+      if(victoryTime-cues[beat]>.3)continue
+      if(beat===0)call(8,.21)
+      else if(beat===1)call(7,.24)
+      else{
+       effectNote(beat===6?310:195,48,0,.21,'triangle')
+       if(beat===6)call(2,.23)
+      }
+     }
+     draw(order,t+outro*scene.finalRate,null,{...scene,outro,victoryTime,mob})
      if(outro<duration)return requestAnimationFrame(victory)
      $('#phase').textContent='FINISH'
      screenGo.disabled=false

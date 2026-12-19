@@ -17,6 +17,17 @@ function victoryPose(age){
  }
  return {jump,spin,crouch}
 }
+// Rotate all skinned joints (including the hat) toward a world-space target.
+function faceRunner(buffer,base,yaw){
+ const c=Math.cos(yaw),s=Math.sin(yaw)
+ for(let i=base;i<base+jointCount*12;i+=12){
+  for(let j=i;j<i+4;j++){
+   const x=buffer[j],z=buffer[j+8]
+   buffer[j]=c*x-s*z
+   buffer[j+8]=s*x+c*z
+  }
+ }
+}
 function chimpGait(buffer,row,distance,seed,drive,upright=0,action='',age=0,fall=null){
  const down=fall?.down??0
  drive*=1-down
@@ -102,6 +113,13 @@ function chimpGait(buffer,row,distance,seed,drive,upright=0,action='',age=0,fall
    endY+=reach*(y+(.615+.04*pump+start[1]-y)*Math.sin(sweep)-endY)
    endZ+=reach*(start[2]+(z-start[2])*Math.cos(sweep)+.14*salute-endZ)
   }
+  if(front&&action==='swat'){
+   const swing=age*2*Math.PI/.62+seed*.62+(side==='L_'?0:Math.PI)
+   const strike=.5+.5*Math.cos(swing)
+   const power=ramp(0,.24)*(1-ramp(1.62,1.98))
+   endY+=(start[1]+.36-.61*strike-endY)*power
+   endZ+=(start[2]+.12+.47*strike-endZ)*power
+  }
   const down=start[1]-endY,forward=endZ-start[2]
   const length=(p,q)=>Math.hypot(q[0]-p[0],q[1]-p[1],q[2]-p[2])
   const l1=length(a,b),l2=length(b,c)
@@ -145,15 +163,8 @@ function chimpGait(buffer,row,distance,seed,drive,upright=0,action='',age=0,fall
  limb('L_',false,0);limb('R_',false,.87-.37*upright)
  limb('L_',true,.55);limb('R_',true,.42)
  if(pose?.jump){
-  const c=Math.cos(pose.spin),s=Math.sin(pose.spin)
-  for(let i=base;i<base+jointCount*12;i+=12){
-   for(let j=i;j<i+4;j++){
-    const x=buffer[j],z=buffer[j+8]
-    buffer[j]=c*x+s*z
-    buffer[j+8]=c*z-s*x
-   }
-   buffer[i+7]+=pose.jump
-  }
+  faceRunner(buffer,base,-pose.spin)
+  for(let i=base;i<base+jointCount*12;i+=12)buffer[i+7]+=pose.jump
  }
  if(fall){
   // Rotate the posed skeleton together with the headwear, then ground its lowest joint.
