@@ -35,10 +35,10 @@ test('fall protection works on banana peels as well as obstacles',()=>{
  }
 })
 
-function race(){
+function race(seconds){
  const song={pause(){},async play(){},playbackRate:1}
  const runners=[{lane:1,end:225,finishSpeed:10},{lane:2,end:226,finishSpeed:9}]
- return {song,runners,clock:game.raceClock(song,runners)}
+ return {song,runners,clock:game.raceClock(song,runners,seconds)}
 }
 
 test('skipping an intro on a non-seekable track starts immediately',()=>{
@@ -56,4 +56,66 @@ test('the finish transition keeps time past the cue on a late frame',()=>{
  const scene=clock(257200)
  assert.equal(scene.since,.5)
  assert.ok(scene.t>225)
+})
+
+test('the original recording still sets the default 223.7 second record',()=>{
+ const {song,clock,runners}=race()
+ song.currentTime=256.7
+ const frame=clock(256700)
+ assert.equal(frame.t,225)
+ assert.equal(frame.since,0)
+ assert.equal(runners[0].record,223.7)
+})
+
+test('changing duration leaves the 33 second intro and photo cuts in place',()=>{
+ const {clock,runners,song}=race(60)
+ song.currentTime=32
+ assert.equal(clock(32000).intro,32)
+ song.currentTime=33
+ assert.equal(clock(33000).t,0)
+ assert.equal(clock(92000).portrait.beat,3)
+ assert.ok(clock(92999).t<225)
+ const finish=clock(93000)
+ assert.equal(finish.t,225)
+ assert.equal(finish.elapsed,60)
+ assert.equal(finish.since,0)
+ assert.equal(runners[0].record,60)
+ assert.ok(runners[1].record>60)
+})
+
+test('a speed change affects viewing time but not the finishing record',()=>{
+ const {clock,runners,song}=race(30.5)
+ clock.skipIntro()
+ assert.equal(clock(10500).elapsed,10.5)
+ song.playbackRate=2
+ assert.ok(clock(20499).t<225)
+ assert.equal(clock(20500).t,225)
+ assert.equal(runners[0].record,30.5)
+})
+
+test('a race longer than the music finishes with or without audio',()=>{
+ for(const error of [null,{}]){
+  const {clock,runners,song}=race(600)
+  song.error=error
+  clock.skipIntro()
+  for(const sec of [1,200,300,480,599]){
+   const frame=clock(sec*1000)
+   assert.equal(frame.elapsed,sec)
+   assert.ok(frame.t<225)
+  }
+  assert.equal(clock(600000).t,225)
+  assert.equal(runners[0].record,600)
+ }
+})
+
+test('short races keep the winner in the finish shot and scale the other records',()=>{
+ const {clock,runners}=race(10)
+ clock.skipIntro()
+ const photo=clock(11000)
+ assert.ok(photo.t>=225&&photo.t<226)
+ assert.ok(photo.elapsed<runners[1].record)
+ const after=clock(12000)
+ assert.ok(after.t>226)
+ assert.ok(after.elapsed>runners[1].record)
+ assert.ok(runners[1].record<10.1)
 })

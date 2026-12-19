@@ -425,13 +425,15 @@ function createBroadcast(track){
   const age=event?t-event.start:0
   const automatic=mode.value==='auto'&&!reducedMotion.matches
   const portrait=automatic&&scene?.portrait
-  const victim=automatic&&!opening&&!finish&&!portrait&&scene?.reaction?.runner
+  // At high speed an entire skill cutaway can last only a few frames.
+  const cutaways=automatic&&!scene?.quick&&!opening&&!finish&&!portrait
+  const victim=cutaways&&scene?.reaction?.runner
   const bus=event?.id==='bus'&&event.stopX!=null
   const kickShot=bus&&event.kicker&&age>=busTiming.resume
-  const close=!victim&&!portrait&&event&&mode.value==='auto'&&!reducedMotion.matches&&age<(bus?4.35:3.15)
+  const close=cutaways&&!victim&&event&&age<(bus?4.35:3.15)
   // Hold a particular runner for the entire shot even as places change.
   const slot=scene?.fieldShot
-  const pack=automatic&&!opening&&!finish&&!portrait&&!victim&&!close&&slot!=null&&n>1
+  const pack=cutaways&&!victim&&!close&&slot!=null&&n>1
   if(!pack)packSlot=-1
   else if(slot!==packSlot){
    packSlot=slot
@@ -452,7 +454,8 @@ function createBroadcast(track){
   let offsetCam=[4.6,2.35,4.4],shot='TRACKING'
   if(overview){offsetCam=[span*1.3,span*.82,Math.min(6,span*.53)];shot='WIDE'}
   else if(mode.value==='auto'){
-   if(x<25){offsetCam=[6.5,1.1,2.15];shot='FRONT'}
+   if(scene?.quick)offsetCam=[6.5,4.1,7.6]
+   else if(x<25){offsetCam=[6.5,1.1,2.15];shot='FRONT'}
    else if(x<course-60)offsetCam=[3.2,2.05,5.8]
    else if(x<course-10){offsetCam=[3.25,.68,2.25];shot='SPRINT'}
    else{
@@ -527,7 +530,7 @@ function createBroadcast(track){
   const viewX=center[0]
   const sectionAt=pos=>lead?.layout?.find(s=>pos>=s.start-42&&pos<=s.start+162)
   const section=sectionAt(viewX)
-  if(section&&!victim&&!pack&&!portrait&&!opening&&!finish&&!close&&!wide&&mode.value==='auto'){
+  if(section&&cutaways&&!victim&&!pack&&!close){
    offsetCam=[2.6,2.25,6.2]
    center[1]=section.height>1.5?1.68:.92
    if(section.height>1.5)offsetCam=[3,2.45,7.3]
@@ -592,7 +595,7 @@ function createBroadcast(track){
     offsetCam=[4.8,3.2,5.6]
     shot='TRACKING'
    }else{
-    center[0]=course
+    center[0]=course+coast(lead)*eased((scene.since-1.1)/.7)
     center[1]=.61
     center[2]=lane(lead)
     offsetCam=[.06,2.45,5.8]
@@ -853,7 +856,7 @@ function createBroadcast(track){
    courseMarker(ctx,w,h,standings,next.title,next.start-distance,
     dot(entrance,rightDir),dot(entrance,upDir),dot(entrance,forward),lens)
   }
-  if(!victim&&event&&(!locked||event.actor===selected))drawSkill(ctx,w,h,event,age,close)
+  if(!scene?.quick&&!victim&&event&&(!locked||event.actor===selected))drawSkill(ctx,w,h,event,age,close)
  }
  return draw
 }

@@ -45,7 +45,7 @@ function startRace(){
  $('.play').className='race'
  $('.game').replaceWith($('#raceUI').content.cloneNode(true))
  const track=$('#track'),input=$('#setup textarea'),go=$('#go'),board=$('#podium'),hint=$('#hint')
- const select=$('#setup select'),title=$('#setup input'),key='rh-presets-v1'
+ const select=$('.saves select'),title=$('.saves input'),key='rh-presets-v1'
  const presets=readJSON(key)
  let saved=new Map(Array.isArray(presets)?presets.filter(p=>
   Array.isArray(p)&&typeof p[0]==='string'&&typeof p[1]==='string'):[])
@@ -117,13 +117,41 @@ function startRace(){
  syncSound()
  const ost=$('#ost'),music=$('#music')
  const speedButton=$('#raceSpeed')
+ const stadium=$('.stadium'),full=$('#fullscreen'),screenGo=$('#screenGo')
+ const timing=$('#raceTiming'),durationInput=$('#raceDuration')
+ const choices=timing.querySelectorAll('button')
+ if(typeof options.seconds==='number')durationInput.value=options.seconds
+ if(!durationInput.validity.valid)durationInput.value=defaultRaceSeconds
  let playRate=options.speed===2?2:1
+ function syncDuration(){
+  const valid=durationInput.validity.valid,seconds=durationInput.valueAsNumber
+  const realSeconds=Math.round(seconds/playRate*10)/10
+  const minutes=Math.floor(realSeconds/60),rest=Number((realSeconds%60).toFixed(1))
+  const label=(minutes?minutes+'분 ':'')+(rest?rest+'초':'')
+  $('#durationHint').textContent=valid?
+   '출발부터 1위 도착까지 · '+(playRate===2?'2배속 약 ':'')+label:
+   '10~600초 사이로 0.1초 단위로 입력하세요.'
+  durationInput.setAttribute('aria-invalid',String(!valid))
+  for(const button of choices){
+   button.setAttribute('aria-pressed',String(seconds===Number(button.dataset.seconds||defaultRaceSeconds)))
+  }
+  screenGo.disabled=go.disabled=timing.inert||!valid||!runners.length
+ }
+ durationInput.oninput=()=>{
+  syncDuration()
+  if(durationInput.validity.valid)remember({seconds:durationInput.valueAsNumber})
+ }
+ for(const button of choices)button.onclick=()=>{
+  durationInput.value=button.dataset.seconds||defaultRaceSeconds
+  durationInput.oninput()
+ }
  function syncRate(){
   ost.defaultPlaybackRate=ost.playbackRate=playRate
   if(currentVoice)currentVoice.playbackRate.value=playRate
   speedButton.textContent=playRate+'×'
   speedButton.title=playRate===1?'2배속으로 전환':'기본 속도로 전환'
   speedButton.setAttribute('aria-pressed',String(playRate===2))
+  syncDuration()
  }
  speedButton.onclick=()=>{
   playRate=playRate===1?2:1
@@ -144,7 +172,6 @@ function startRace(){
   syncMusic()
  }
  syncMusic()
- const stadium=$('.stadium'),full=$('#fullscreen'),screenGo=$('#screenGo')
  const standings=$('#standings'),list=$('#rankList'),toggle=$('#rankToggle')
  standings.hidden=options.hideRanks===true
  toggle.setAttribute('aria-expanded',String(!standings.hidden))
@@ -180,10 +207,12 @@ function startRace(){
   syncCamera()
   remember({camera:camera.value})
  })
- let lastUpdate=-1
+ let lastUpdate=-Infinity
  function updateRanks(order,t,finished,event){
-  if(t>=0&&t-lastUpdate<.12&&finished!==order.length)return
-  lastUpdate=t
+  // The row animations take 115 ms of real time at every race speed.
+  const now=performance.now()
+  if(t>=0&&now-lastUpdate<120&&finished!==order.length)return
+  lastUpdate=t<0?-Infinity:now
   const animate=t>=0&&!standings.hidden&&!reducedMotion.matches&&order.length<=40&&order.some((r,i)=>list.children[i]!==r.row)
   const heights=animate?order.map(r=>r.row.offsetTop):[]
   order.forEach((r,i)=>{
@@ -207,11 +236,16 @@ function startRace(){
   })
   if(animate)order.forEach((r,i)=>{
    const delta=heights[i]-r.row.offsetTop
-   if(delta)r.row.animate([{transform:'translateY('+delta+'px)'},{transform:'none'}],{duration:115})
+   r.rankMove?.cancel()
+   if(delta)r.rankMove=r.row.animate([{transform:'translateY('+delta+'px)'},{transform:'none'}],{duration:115})
   })
  }
  function syncScreen(){
   const active=document.fullscreenElement===stadium||stadium.classList.contains('expanded')
+  if(active!==(timing.parentElement===stadium)){
+   const startRow=active?$('.ticker'):go
+   startRow.before(timing)
+  }
   full.setAttribute('aria-pressed',active)
   full.title=active?'전체화면 종료 (Esc)':'전체화면 (F)'
   full.setAttribute('aria-label',active?'전체화면 종료':'전체화면')
@@ -368,7 +402,7 @@ function startRace(){
   syncCamera()
   updateRanks(runners,-1,0)
   $('#total').textContent=runners.length+'마리'
-  screenGo.disabled=go.disabled=!runners.length
+  syncDuration()
   screenGo.textContent=go.textContent='경주 시작'
  }
  function menus(name=''){
@@ -414,13 +448,15 @@ function startRace(){
  const tracked=runners.find(r=>options.camera==='lane:'+r.lane)
  if(tracked)followRunner(tracked)
  go.onclick=()=>{
+  if(timing.inert||!durationInput.validity.valid)return
+  const raceSeconds=durationInput.valueAsNumber
   reset(!runners.some(r=>r.rank))
   if(!runners.length)return
   rememberSetup()
-  $('#setup').inert=true
+  timing.inert=$('#setup').inert=true
   ost.pause()
   syncMusic()
-  screenGo.disabled=true
+  go.disabled=screenGo.disabled=true
   go.textContent='경주 진행 중…'
   $('.stadium').scrollIntoView({block:'center',behavior:reducedMotion.matches?'instant':'smooth'})
   const events=planRace(runners)
@@ -429,11 +465,11 @@ function startRace(){
   const playItems=itemAudioTimeline()
   let previous=null,pass=null
   board.replaceChildren()
-  let lastCount=0,lastLead=null,finished=0,lastHud=-1
+  let lastCount=0,lastLead=null,finished=0,lastHud=-Infinity
   prepareAudio()
   duck=1
   call(5,.21)
-  const clock=raceClock(ost,runners)
+  const clock=raceClock(ost,runners,raceSeconds)
   const cameraLeader=stableCameraLeader()
   skip.hidden=false
   skip.onclick=()=>{
@@ -480,6 +516,7 @@ function startRace(){
    const order=[...runners].sort((a,b)=>b.progress-a.progress||(a.progress===1?a.end-b.end:0))
    const lead=order[0]
    scene.cameraLeader=since<0?cameraLeader(lead,elapsed):lead
+   scene.quick=raceSeconds/playRate<60
    if(!standings.hidden||since>=0)for(const r of runners)updateReel(r,t)
    playItems(t)
    const event=events.find(e=>t>=e.start&&t<e.start+4.4)
@@ -516,12 +553,12 @@ function startRace(){
     pass={from:lastLead,to:lead,start:t}
    }
    lastLead=lead
-   if(pass&&pass.to===lead&&t-pass.start<.86)scene.pass=pass
+   if(!scene.quick&&pass&&pass.to===lead&&t-pass.start<.86)scene.pass=pass
    scene.fieldShot=fields.find(s=>t>=s.start&&t<s.end)?.index
    scene.reaction=shots.find(s=>t>=s.start&&t<s.end)
    draw(order,t,event,scene)
-   if(t-lastHud>=.1||previous!==event||(!finished&&lead.progress===1)){
-    lastHud=t
+   if(now-lastHud>=100||previous!==event||(!finished&&lead.progress===1)){
+    lastHud=now
     $('#leaders').textContent=order.slice(0,3).map((r,i)=>(i+1)+'위 '+r.name).join('    /    ')
     $('#phase').textContent=scene.mono?'PHOTO':event?'SKILL':lead.progress>.85?'FINAL':'LIVE'
    }
@@ -569,10 +606,11 @@ function startRace(){
      }
      draw(order,t+outro*scene.finalRate,null,{...scene,outro,victoryTime,mob})
      if(outro<duration)return requestAnimationFrame(victory)
+     ost.pause()
      $('#phase').textContent='FINISH'
-     screenGo.disabled=false
+     timing.inert=$('#setup').inert=false
+     syncDuration()
      screenGo.textContent=go.textContent='다시 경주하기'
-     $('#setup').inert=false
     }
     requestAnimationFrame(victory)
    }

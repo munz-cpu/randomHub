@@ -49,6 +49,22 @@
    <textarea aria-label="출전 명단" rows="3" spellcheck="false">망고*2, 키위, 바나나, 포도</textarea>
    <p id="hint" role="status"></p>
    <div class="saves"><select aria-label="프리셋 불러오기"></select><input placeholder="프리셋 이름" aria-label="프리셋 이름"><button id="save">저장</button><button id="remove">삭제</button></div>
+   <div id="raceTiming">
+    <div class="durationHead">
+     <label for="raceDuration">경주 시간</label>
+     <small id="durationHint" role="status"></small>
+    </div>
+    <div class="durationChoices">
+     <button type="button" data-seconds="30">30초</button>
+     <button type="button" data-seconds="60">1분</button>
+     <button type="button" data-seconds="120">2분</button>
+     <button type="button" data-seconds="">기본</button>
+     <div class="durationValue">
+      <input id="raceDuration" type="number" inputmode="decimal" min="10" max="600" step="0.1" required aria-describedby="durationHint" aria-label="경주 시간(초)">
+      초
+     </div>
+    </div>
+   </div>
    <button id="go">경주 시작</button>
   </section>
   <section><h2>결승 기록</h2><ol id="podium" aria-live="polite"></ol></section>
@@ -56,6 +72,7 @@
  <details class="itemGuide">
   <summary>물음표 상자 · 아이템 12종</summary>
   <p>경주마다 네 번, 각 레인에서 상자를 획득합니다. 침팬지가 상황에 맞춰 자동으로 사용합니다. 순위표의 파란 테두리는 보유 중, 금색 테두리는 사용 중입니다.</p>
+  <p>아래 효과 시간은 기본 경주 기준입니다. 경주 시간을 줄이거나 배속을 올리면 효과도 더 빨리 지나갑니다.</p>
   <div>
    <p><b>질주</b> 2.4초 동안 가속</p>
    <p><b>로켓</b> 1.4초 동안 폭발적으로 가속</p>

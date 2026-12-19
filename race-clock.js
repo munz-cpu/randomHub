@@ -1,6 +1,6 @@
 // Cue points in seconds on the supplied Yaya Orchestra recording.
 const introSeconds=33,finishCue=256.70
-const raceSeconds=finishCue-introSeconds
+const defaultRaceSeconds=finishCue-introSeconds
 // Integral of a smooth speed increase, normalized to keep the finish cue fixed.
 const sprintStart=.65,sprintEnd=.95,gain=.65
 function racePace(fraction){
@@ -11,7 +11,9 @@ function racePace(fraction){
 // Lead the five cuts by one beat. Hold the last close-up until the vocal.
 const cutLead=.46
 const finishBeats=[254.91,255.38,255.83,256.06,256.30].map(at=>at-cutLead)
-function raceClock(song,runners){
+function raceClock(song,runners,raceSeconds=defaultRaceSeconds){
+ const finishAt=introSeconds+raceSeconds
+ const custom=raceSeconds!==defaultRaceSeconds
  const cast=[],pool=[]
  for(const beat of finishBeats){
   if(!pool.length)pool.push(...runners)
@@ -20,16 +22,30 @@ function raceClock(song,runners){
   cast.push(pool.splice(i,1)[0])
  }
  const first=Math.min(...runners.map(r=>r.end))
- const rate=first/(raceSeconds*racePace(1))
- const finalRate=rate*(1+gain)
+ const paceScale=first/racePace(1)
+ // Keep the slow-motion finish and celebration at the original viewing speed.
+ // Only the official time gaps scale with the chosen race length.
+ const finalRate=paceScale*(1+gain)/defaultRaceSeconds
+ const timeScale=raceSeconds/defaultRaceSeconds
  for(const r of runners){
-  r.record=raceSeconds+(r.end-first)/finalRate
+  r.record=raceSeconds+(r.end-first)/finalRate*timeScale
   // A quadratic velocity falloff travels v0 * duration / 3.
   const runout=r.end===first?24:18+(r.lane%5)*.55
   r.stopAt=r.end+3*runout/r.finishSpeed
  }
  let source=0,previous=performance.now(),since=-1,stopped=false,resumed=false
  let fallback=false,waiting=0
+ let nextSection=introSeconds
+ // For a custom race, repeat the middle as needed and line up the final vocal
+ // without changing the music's playback speed or waiting for seeks.
+ function cueSection(){
+  const last=source>=finishAt-defaultRaceSeconds
+  const position=last?finishCue-(finishAt-source):introSeconds
+  nextSection=last?finishAt:Math.min(source+defaultRaceSeconds,finishAt-defaultRaceSeconds)
+  if(!song.error&&song.seekable?.length!==0&&Math.abs(song.currentTime-position)>.1){
+   song.currentTime=position
+  }
+ }
  function play(){
   song.play().catch(error=>{
    if(error.name!=='AbortError')fallback=true
@@ -43,15 +59,18 @@ function raceClock(song,runners){
   const dt=Math.max(0,(now-previous)/1000)*(song.playbackRate||1)
   previous=now
   if(since<0){
-   const position=song.currentTime
-   waiting=position>source?0:waiting+dt
-   // Some servers restart the song at zero after seeking past the intro.
-   if(song.error||waiting>3||(source>=introSeconds&&position<introSeconds))fallback=true
-   source=fallback?source+dt:Math.max(source,position)
-   if(source>=finishCue)since=source-finishCue
+   if(custom&&source>=introSeconds)source+=dt
+   else{
+    const position=song.currentTime
+    waiting=position>source?0:waiting+dt
+    // Some servers restart the song at zero after seeking past the intro.
+    if(song.error||waiting>3||(source>=introSeconds&&position<introSeconds))fallback=true
+    source=fallback?source+dt:Math.max(source,position)
+   }
+   if(source>=finishAt)since=source-finishAt
+   else if(custom&&source>=nextSection)cueSection()
   }else since+=dt
-  let elapsed=source-introSeconds
-  let mono=0
+  let elapsed=source-introSeconds,mono=0,t
   if(since>=0){
    // Let the vocal attack through, then duck and hold the original playhead.
    const pauseAt=.46,resumeAt=1.10,fade=.36
@@ -70,13 +89,14 @@ function raceClock(song,runners){
    if(since<resumeAt+fade+.1)song.volume=.34*(down*down+ramp*ramp)
    else if(song.volume!==.34)song.volume=.34
    // Integral of a continuous speed ramp from 8% to normal speed.
-   elapsed=raceSeconds+.08*since+.92*(fade*ramp*ramp/2+Math.max(0,since-resumeAt-fade))
-  }
-  const t=since>=0?first+(elapsed-raceSeconds)*finalRate:
-   racePace(elapsed/raceSeconds)*raceSeconds*rate
-  const beat=since<0?finishBeats.findLastIndex(at=>source>=at):-1
+   const after=.08*since+.92*(fade*ramp*ramp/2+Math.max(0,since-resumeAt-fade))
+   t=first+after*finalRate
+   elapsed=raceSeconds+after*timeScale
+  }else t=racePace(elapsed/raceSeconds)*paceScale
+  const cue=finishCue-(finishAt-source)
+  const beat=since<0?finishBeats.findLastIndex(at=>cue>=at):-1
   const portrait=beat<0?null:{runner:cast[beat],beat,
-   phase:(source-finishBeats[beat])/((finishBeats[beat+1]??finishCue)-finishBeats[beat])}
+   phase:(cue-finishBeats[beat])/((finishBeats[beat+1]??finishCue)-finishBeats[beat])}
   return {elapsed,t,since,mono,finalRate,portrait,intro:elapsed<0?source:null}
  }
  clock.skipIntro=()=>{
@@ -84,7 +104,8 @@ function raceClock(song,runners){
   source=introSeconds
   waiting=0
   previous=performance.now()
-  song.currentTime=introSeconds
+  if(custom)cueSection()
+  else song.currentTime=introSeconds
   if(song.paused&&!song.error){
    fallback=false
    play()

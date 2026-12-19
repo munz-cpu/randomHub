@@ -26,6 +26,20 @@
 #hint,#podium{color:var(--muted);font-size:14px;margin:10px 0}
 .saves{gap:6px;flex-wrap:wrap}
 .saves select,.saves input{flex:1;min-width:105px;height:42px;font-size:14px}
+#raceTiming{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.durationHead{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:5px 12px;margin-bottom:10px}
+.durationHead label{margin:0;padding:0;border:0;background:none;color:inherit;font-weight:800}
+#durationHint{color:var(--muted);font-size:13px}
+.durationChoices{display:grid;grid-template-columns:repeat(4,1fr) minmax(84px,1.6fr);gap:6px}
+.durationChoices button,.durationValue{min-height:42px;font-size:14px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px}
+.durationChoices button:hover,.durationValue:focus-within{border-color:var(--purple)}
+.durationChoices button[aria-pressed=true]{background:var(--purple);border-color:transparent;color:var(--panel)}
+.durationValue{display:flex;align-items:center;gap:4px;padding:0 9px;background:var(--panel);color:var(--muted)}
+#raceDuration{width:100%;min-width:0;padding:8px 0;border:0;background:none;text-align:right;color:var(--ink);font-weight:700;font-size:16px}
+#raceTiming:has(:invalid) :is(#durationHint,.durationValue){color:#df4646;border-color:currentColor}
+.stadium #raceTiming{align-self:center;width:min(100%,540px);margin:0;padding:8px 12px;background:var(--panel);color:var(--ink);border:0;border-radius:12px}
+.stadium #raceTiming[inert]{display:none}
+@media(max-width:420px){.durationChoices{gap:4px}.durationChoices button{font-size:13px}.durationValue{padding:0 6px}}
 #go{background:#ffbd2f;color:#191c26;width:100%;padding:15px;border-radius:12px;margin-top:16px;font-size:18px;box-shadow:0 4px #dc841c}
 #go:disabled,.saves button:disabled{opacity:.45}
 #podium{padding:0;max-height:270px;overflow:auto}
