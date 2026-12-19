@@ -1,4 +1,9 @@
 .race{margin:28px auto 70px}
+.itemGuide{margin-top:18px;border:1px solid var(--line);border-radius:16px;padding:16px 20px;background:var(--panel)}
+.itemGuide summary{cursor:pointer;font-weight:800}
+.itemGuide p{font-size:14px;line-height:1.6;margin:10px 0}
+.itemGuide>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 16px}
+.itemGuide b{display:block;color:var(--purple)}
 .raceHead,.broadcast,.ticker,.saves,#podium li{display:flex;align-items:center;gap:12px}
 .raceHead{justify-content:space-between;margin-bottom:20px}
 .raceHead h1{font-style:italic}
@@ -64,6 +69,8 @@ body:has(.expanded){overflow:hidden}
 #rankList li button[aria-pressed=true]{color:#69f5ff}
 #rankList li button[aria-pressed=true]::before{content:'▶ ';font-size:.8em}
 #rankList li em{font-size:12px;font-style:normal;color:#c2d1eb}
+#rankList small.holding{color:#83eaff}
+#rankList small.using{color:#ffcd54}
 #rankList li.done em{color:#79e3ba}
 #rankList li.boost{box-shadow:inset 3px 0 #ff912a;color:#ffce54}
 #rankList li:nth-child(2) strong{color:#e2edff}

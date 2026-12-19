@@ -144,8 +144,12 @@ function startRace(){
    const rank=String(i+1)
    if(place.textContent!==rank)place.textContent=rank
    const hit=event&&affected(event,r,t-event.start)
-   const badge=fallPose(r,t)?.label||(hit?(hit.amount<0?'감속':'가속'):event?.actor===r?'발동':t>=r.evolveAt?'진화':'')
-   if(status.textContent!==badge)status.textContent=badge
+   const badge=fallPose(r,t)?.label||itemFrame(r,t)||(hit?(hit.amount<0?'감속':'가속'):event?.actor===r?'발동':t>=r.evolveAt?'진화':'')
+   if(status.textContent!==badge){
+    status.textContent=badge
+    status.className=badge.startsWith('◆')?'using':badge.startsWith('◇')?'holding':''
+    status.title=badge.startsWith('◆')?'아이템 사용 중':badge.startsWith('◇')?'아이템 보유 중':''
+   }
    const value=r.rank?r.record.toFixed(3)+'s':t<0?'대기':Math.floor(r.progress*course)+'m'
    if(metric.textContent!==value)metric.textContent=value
    row.classList.toggle('done',!!r.rank)

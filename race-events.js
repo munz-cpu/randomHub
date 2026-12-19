@@ -38,6 +38,7 @@ function planRace(runners){
   r.falls=[];r.samples=[0];r.rank=0;r.progress=0;r.end=Infinity;r.evolveAt=Infinity
   r.speed=10;r.pace=10;r.meters=0;r.skill=null
  }
+ prepareItems(runners,layout)
  // Four spaced opportunities at most, including evolution.
  const eligible=new Set(runners.filter(()=>Math.random()<.55))
  const slots=Math.min(4,eligible.size)
@@ -67,16 +68,17 @@ function planRace(runners){
   }
   if(active&&now>=active.start+4.4)active=null
   if(active)resolveSkill(active,runners,now)
+  stepItems(runners,now)
   for(const r of runners){
    if(r.end!==Infinity)continue
    if(step%20===0)r.pace=8.4+Math.random()*3.2
    const boost=active?skillSpeed(active,r,now):0
    const gap=step-r.meters
    const terrain=courseMotion(r,r.meters)
-   const speed=r.pace+Math.max(-1.4,Math.min(1.7,gap*.075))+boost+(now>=r.evolveAt?.35:0)+(terrain?.speed??0)
+   const speed=r.pace+r.itemSpeed+Math.max(-1.4,Math.min(1.7,gap*.075))+boost+(now>=r.evolveAt?.35:0)+(terrain?.speed??0)
    r.speed+=(speed-r.speed)*.32
    let fall=r.falls.at(-1)
-   if(terrain?.trip!=null&&fall?.key!==terrain.trip&&(!fall||now>=fall.end+1)){
+   if(!r.safe&&terrain?.trip!=null&&fall?.key!==terrain.trip&&(!fall||now>=fall.end+1)){
     const roll=Math.random()<.48
     fall={key:terrain.trip,start:now,end:now+(roll?2.1:1.65),roll,height:terrain.jump}
     r.falls.push(fall)

@@ -527,7 +527,8 @@ function createBroadcast(track){
     }
    }
    gl.enableVertexAttribArray(4)
-   if(event||section)props(use,event,age,anchors,lane,section,viewX,center[2],n,t)
+   const items=!portrait&&t>=0&&!finish&&lead?.items
+   if(event||section||items)props(use,event,age,anchors,lane,section,viewX,center[2],n,t,items?order:null)
   }
 
 
@@ -543,7 +544,8 @@ function createBroadcast(track){
   for(const {r,u,v,fall} of labels){
    if(close||opening||(locked?r!==selected:finish))continue
    const first=t>0&&r===lead
-   const text=(fall?fall.label+' ':rise(r)===1?'진화 ':'')+(first?'1위  ':'')+r.lane+' · '+r.name
+   const item=itemFrame(r,t)
+   const text=(fall?fall.label+' ':item?item+' ':rise(r)===1?'진화 ':'')+(first?'1위  ':'')+r.lane+' · '+r.name
    const length=Math.min(144,ctx.measureText(text).width+18)
    const y=Math.max(36,v-15)
    if(!locked&&!first&&(u<12||u>w-12||y>h-35||boxes.some(b=>Math.abs(b.y-y)<25&&Math.abs(b.u-u)<(b.length+length)/2)))continue
