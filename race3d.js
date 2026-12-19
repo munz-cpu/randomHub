@@ -835,13 +835,15 @@ function createBroadcast(track){
    ctx.shadowColor='#000'
    ctx.shadowBlur=7
    ctx.fillStyle='#ffda58'
-   ctx.font='italic 900 16px Arial'
+   const titleSize=Math.min(22,w*.042,h*.05)
+   const nameSize=Math.min(48,w*.1,h*.105)
    const titleX=w>500?w*.22:w/2
-   const titleY=w>500?h*.72:h-51
-   ctx.fillText('CHIMP CUP   /   CHAMPION',titleX,titleY,w*.37)
-   ctx.font='900 '+Math.min(32,w*.065)+'px Arial, sans-serif'
+   const titleY=w>500?h*.7:h-18-nameSize-7
+   ctx.font='italic 900 '+titleSize+'px Arial'
+   ctx.fillText('CHIMP CUP   /   CHAMPION',titleX,titleY,w>500?w*.4:w*.82)
+   ctx.font='900 '+nameSize+'px Arial, sans-serif'
    ctx.fillStyle='white'
-   ctx.fillText(fitRaceName(ctx,lead.name,w>500?w*.36:w*.72),titleX,titleY+30)
+   ctx.fillText(fitRaceName(ctx,lead.name,w>500?w*.4:w*.82),titleX,titleY+nameSize+7)
    ctx.restore()
    return
   }
