@@ -160,8 +160,7 @@ function subjectCamera(){
   if(!last?.runner||!runner||now<last.time||now-last.time>.55)pan=null
   else if(last.runner!==runner){
    const gap=Math.hypot(last.pose[0]-target[0],last.pose[2]-target[2])
-   const lift=Math.max(0,Math.min(18,gap*.53)-Math.max(0,last.pose[4]-target[4]))
-   pan={from:last.pose,start:now,duration:Math.min(.82,.38+gap*.035),lift}
+   pan={from:last.pose,start:now,duration:Math.min(.82,.38+gap*.035)}
   }else if(pan&&last.angle!==angle){
    // Cut the angle immediately, even during an unfinished subject pan.
    pan.cut=true
@@ -170,10 +169,6 @@ function subjectCamera(){
    const u=Math.min(1,(now-pan.start)/pan.duration)
    const mix=u*u*(3-2*u)
    for(let i=0;i<(pan.cut?3:6);i++)target[i]=pan.from[i]+(target[i]-pan.from[i])*mix
-   // Open up the frame between the two subjects, then settle on first place.
-   const lift=pan.cut?0:pan.lift*4*mix*(1-mix)
-   target[4]+=lift
-   target[5]+=lift*.65
    if(u===1)pan=null
   }
   last={time:now,runner,angle,pose:target}

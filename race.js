@@ -31,6 +31,13 @@ function startRace(){
  const track=$('#track'),input=$('#setup textarea'),go=$('#go'),board=$('#podium'),hint=$('#hint')
  const select=$('#setup select'),title=$('#setup input'),key='rh-presets-v1'
  const saved=new Map(JSON.parse(localStorage.getItem(key)||'[]'))
+ const optionsKey='rh-race-options-v1'
+ let options={}
+ try{options=JSON.parse(localStorage.getItem(optionsKey))||{}}catch{}
+ function remember(changes){
+  Object.assign(options,changes)
+  try{localStorage.setItem(optionsKey,JSON.stringify(options))}catch{}
+ }
  let runners=[],audio,enabled=localStorage.getItem('rh-sfx')!=='off'
  const skip=$('#skipIntro')
  const decoded=new Map()
@@ -105,11 +112,15 @@ function startRace(){
  syncMusic()
  const stadium=$('.stadium'),full=$('#fullscreen'),screenGo=$('#screenGo')
  const standings=$('#standings'),list=$('#rankList'),toggle=$('#rankToggle')
+ standings.hidden=options.hideRanks===true
+ toggle.setAttribute('aria-expanded',String(!standings.hidden))
  toggle.onclick=()=>{
   standings.hidden=!standings.hidden
   toggle.setAttribute('aria-expanded',String(!standings.hidden))
+  remember({hideRanks:standings.hidden})
  }
  const camera=track.querySelector('select')
+ if(['auto','follow','wide'].includes(options.camera))camera.value=options.camera
  function syncCamera(){
   if(!camera.value.startsWith('lane:'))camera.querySelector('option[data-runner]')?.remove()
   for(const r of runners){
@@ -131,7 +142,10 @@ function startRace(){
   }
   camera.dispatchEvent(new Event('change'))
  }
- camera.addEventListener('change',syncCamera)
+ camera.addEventListener('change',()=>{
+  syncCamera()
+  remember({camera:camera.value})
+ })
  let lastUpdate=-1
  function updateRanks(order,t,finished,event){
   if(t>=0&&t-lastUpdate<.12&&finished!==order.length)return
@@ -292,7 +306,7 @@ function startRace(){
   $('#phase').textContent='READY'
   $('#leaders').textContent=course+' m   /   개인전'
   $('time').textContent='0.00 s'
-  if(keepHats!==true&&camera.value.startsWith('lane:'))followRunner(null)
+  if(input.value!==options.roster&&camera.value.startsWith('lane:'))followRunner(null)
   const previous=keepHats===true?runners:[]
   runners=[]
   try{
@@ -325,6 +339,9 @@ function startRace(){
   select.value=title.value=name
   $('#remove').disabled=!name
  }
+ function rememberSetup(){
+  if(runners.length)remember({roster:input.value,preset:select.value,title:title.value})
+ }
  function storePreset(remove){
   const n=remove?select.value:title.value.trim()
   if(!n){title.focus();hint.textContent='프리셋 이름을 입력하세요.';return}
@@ -334,19 +351,29 @@ function startRace(){
   else saved.set(n,input.value)
   localStorage.setItem(key,JSON.stringify([...saved]))
   menus(remove?'':n)
+  remember({preset:select.value,title:title.value})
   hint.textContent=remove?'삭제했습니다.':'저장했습니다.'
  }
  select.onchange=()=>{
   if(select.value)input.value=saved.get(select.value)
-  menus(select.value);reset()
+  menus(select.value);reset();rememberSetup()
  }
  $('#save').onclick=()=>storePreset(false)
  $('#remove').onclick=()=>storePreset(true)
- input.oninput=reset
- menus();reset()
+ input.oninput=()=>{reset();rememberSetup()}
+ title.oninput=()=>remember({title:title.value})
+ menus(saved.has(options.preset)?options.preset:'')
+ if(typeof options.title==='string')title.value=options.title
+ if(typeof options.roster==='string'){
+  try{if(raceNames(options.roster).length)input.value=options.roster}catch{}
+ }
+ reset()
+ const tracked=runners.find(r=>options.camera==='lane:'+r.lane)
+ if(tracked)followRunner(tracked)
  go.onclick=()=>{
   reset(!runners.some(r=>r.rank))
   if(!runners.length)return
+  rememberSetup()
   $('#setup').inert=true
   ost.pause()
   syncMusic()
@@ -453,7 +480,6 @@ function startRace(){
    if(finished<order.length||since<1.8)requestAnimationFrame(tick)
    else{
     stadium.style.filter=''
-    if(camera.value.startsWith('lane:'))followRunner(null)
     $('#phase').textContent='WINNER'
     const celebrateAt=Math.max(1.35,(lead.stopAt-t)/scene.finalRate-.18)
     const duration=Math.max(celebrateAt+5.6,...order.map(r=>(r.stopAt-t)/scene.finalRate))
