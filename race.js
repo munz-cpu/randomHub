@@ -55,13 +55,19 @@ function startRace(){
    if(audio.state!=='running')await audio.resume()
    if(!decoded.has(id)){
     const bytes=Uint8Array.from(atob(raceClips[id-1]),c=>c.charCodeAt(0))
-    decoded.set(id,audio.decodeAudioData(bytes.buffer))
+    decoded.set(id,audio.decodeAudioData(bytes.buffer).then(buffer=>{
+     let peak=0
+     for(let i=0;i<buffer.numberOfChannels;i++){
+      for(const sample of buffer.getChannelData(i))peak=Math.max(peak,Math.abs(sample))
+     }
+     return {buffer,peak:Math.max(.12,peak)}
+    }))
    }
-   const buffer=await decoded.get(id)
+   const {buffer,peak}=await decoded.get(id)
    if(token!==voiceToken||!enabled)return
    const source=audio.createBufferSource(),gain=audio.createGain()
    source.buffer=buffer
-   gain.gain.value=Math.min(.9,volume*3.4)
+   gain.gain.value=Math.min(.64,volume*2.4)/peak
    source.connect(gain).connect(audio.destination)
    source.onended=()=>{
     source.disconnect()
@@ -101,6 +107,29 @@ function startRace(){
   standings.hidden=!standings.hidden
   toggle.setAttribute('aria-expanded',String(!standings.hidden))
  }
+ const camera=track.querySelector('select')
+ function syncCamera(){
+  if(!camera.value.startsWith('lane:'))camera.querySelector('option[data-runner]')?.remove()
+  for(const r of runners){
+   const button=r.row.children[1]
+   const active=camera.value==='lane:'+r.lane
+   button.setAttribute('aria-pressed',String(active))
+   button.title=active?'자동 중계로 돌아가기':r.lane+'번 '+r.name+' 추적'
+  }
+ }
+ function followRunner(r){
+  const value=r?'lane:'+r.lane:'auto'
+  if(!r||camera.value===value)camera.value='auto'
+  else{
+   camera.querySelector('option[data-runner]')?.remove()
+   const option=new Option(r.lane+'번 · '+r.name,value)
+   option.dataset.runner=''
+   camera.add(option)
+   camera.value=value
+  }
+  camera.dispatchEvent(new Event('change'))
+ }
+ camera.addEventListener('change',syncCamera)
  let lastUpdate=-1
  function updateRanks(order,t,finished,event){
   if(t>=0&&t-lastUpdate<.12&&finished!==order.length)return
@@ -115,7 +144,7 @@ function startRace(){
    const rank=String(i+1)
    if(place.textContent!==rank)place.textContent=rank
    const hit=event&&affected(event,r,t-event.start)
-   const badge=hit?(hit.amount<0?'감속':'가속'):event?.actor===r?'발동':t>=r.evolveAt?'진화':''
+   const badge=fallPose(r,t)?.label||(hit?(hit.amount<0?'감속':'가속'):event?.actor===r?'발동':t>=r.evolveAt?'진화':'')
    if(status.textContent!==badge)status.textContent=badge
    const value=r.rank?r.record.toFixed(3)+'s':t<0?'대기':Math.floor(r.progress*course)+'m'
    if(metric.textContent!==value)metric.textContent=value
@@ -186,6 +215,7 @@ function startRace(){
   $('#leaders').textContent=course+' m   /   개인전'
   $('#commentary').textContent='출발 대기'
   $('time').textContent='0.00 s'
+  if(keepHats!==true&&camera.value.startsWith('lane:'))followRunner(null)
   const previous=keepHats===true?runners:[]
   runners=[]
   try{
@@ -199,12 +229,14 @@ function startRace(){
   list.scrollTop=0
   for(const r of runners){
    const row=document.createElement('li')
-   row.innerHTML='<strong></strong><div></div><small></small><em></em>'
+   row.innerHTML='<strong></strong><button type="button"></button><small></small><em></em>'
+   row.children[1].onclick=()=>followRunner(r)
    row.children[1].textContent=r.hat.icon+' '+r.name
    row.title=r.lane+'번 레인 · '+r.name+' · '+r.hat.name
    list.append(row)
    r.row=row
   }
+  syncCamera()
   updateRanks(runners,-1,0)
   $('#total').textContent=runners.length+'마리'
   screenGo.disabled=go.disabled=!runners.length
@@ -342,15 +374,29 @@ function startRace(){
    }
    updateRanks(order,t,finished,event)
    $('time').textContent=Math.min(elapsed,order.at(-1).record).toFixed(2)+' s'
-   if(finished<order.length||since<2.9)requestAnimationFrame(tick)
+   if(finished<order.length||since<1.8)requestAnimationFrame(tick)
    else{
-    call(10,.19)
-    $('#phase').textContent='FINISH'
-    screenGo.disabled=false
-    screenGo.textContent=go.textContent='다시 경주하기'
-    $('#setup').inert=false
     stadium.style.filter=''
-    draw(order,t,null,{...scene,outro:true})
+    if(camera.value.startsWith('lane:'))followRunner(null)
+    $('#phase').textContent='WINNER'
+    const celebrateAt=Math.max(1.35,(lead.stopAt-t)/scene.finalRate-.18)
+    const duration=Math.max(celebrateAt+5.6,...order.map(r=>(r.stopAt-t)/scene.finalRate))
+    let cheering=false
+    function victory(frame){
+     const outro=(frame-now)/1000
+     const victoryTime=outro-celebrateAt
+     if(!cheering&&victoryTime>=.65){
+      cheering=true
+      call(10,.19)
+     }
+     draw(order,t+outro*scene.finalRate,null,{...scene,outro,victoryTime})
+     if(outro<duration)return requestAnimationFrame(victory)
+     $('#phase').textContent='FINISH'
+     screenGo.disabled=false
+     screenGo.textContent=go.textContent='다시 경주하기'
+     $('#setup').inert=false
+    }
+    requestAnimationFrame(victory)
    }
   }
   requestAnimationFrame(tick)

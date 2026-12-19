@@ -84,6 +84,8 @@ void main(){
 }`
 const stadiumFragment=`
 in vec2 screen;
+uniform vec4 terrain;
+uniform int surfaceType;
 out vec4 color;
 float hash(vec2 p){return fract(sin(dot(p,vec2(123.4,71.7)))*4318.27);}
 void main(){
@@ -97,6 +99,16 @@ void main(){
   col=vec3(.047,.32,.22)+.035*mod(floor(p.x/3.),2.);
   if(abs(p.z)<width){
    col=mix(vec3(.68,.225,.15),vec3(.79,.305,.19),mod(floor(lane),2.));
+   float along=p.x-terrain.w;
+   if(along>=0.&&along<120.){
+    col=terrain.rgb*(.93+.07*mod(floor(lane),2.));
+    float offset=mod((floor(lane)+1.)*5.+floor(along/20.)*3.,7.)-3.;
+    float d=mod(along,20.)-10.-offset*.85;
+    if(surfaceType==1&&abs(d)<4.5)col*=.58+.1*cos(d*5.);
+    if(surfaceType==2)col+=.09*sin(along*3.+lane*2.)+.08*cos(lane*13.-along);
+    if(surfaceType==3&&d>0.&&d<7.)col+=vec3(.01,.25,.17)*(1.-d/7.);
+    if(along<.25||along>119.75)col=vec3(1.,.84,.27);
+   }
    col+=.032*hash(floor(p.xz*76.));
    float line=abs(fract(lane+.5)-.5);
    if(line<.019||abs(p.x)<.045||abs(p.x-${course}.)<.045)col=vec3(.99,.93,.81);
@@ -110,7 +122,7 @@ void main(){
   float signD=i%2==0?1.:-1.;
   float origin=side?eye.z:eye.x-${course/2}.;
   float delta=(side?ray.z:ray.x)*signD;
-  float bound=side?width+15.:${course/2+22}.;
+  float bound=side?width+15.:${course/2+55}.;
   if(delta<.0001)continue;
   float d=(bound-origin*signD)/delta;
   vec3 wall=eye+ray*d;
@@ -242,16 +254,24 @@ function createBroadcast(track){
   }
   const n=order.length,lead=order[0],x=(lead?.progress||0)*course
   const intro=scene?.intro
-  const opening=intro!=null
+  const selected=mode.value.startsWith('lane:')?order.find(r=>r.lane===Number(mode.value.slice(5))):null
+  const locked=selected&&scene?.outro==null&&!(scene?.since>=0&&scene.since<1.5)
+  const opening=intro!=null&&!locked
   const finish=scene?.since>=0
+  const victory=scene?.victoryTime??-1
+  const eased=value=>{
+   const u=Math.max(0,Math.min(1,value))
+   return u*u*(3-2*u)
+  }
+  const braking=r=>!finish||t<=r.end?0:Math.min(1,(t-r.end)/(r.stopAt-r.end))
   const coast=r=>{
    if(!finish||t<=r.end)return 0
-   const u=Math.min(1,(t-r.end)/1.12)
-   return 5.6*u*(2-u)
+   const u=braking(r)
+   return r.finishSpeed*(r.stopAt-r.end)*(1-(1-u)**3)/3
   }
   const age=event?t-event.start:0
   const close=event&&mode.value==='auto'&&!reducedMotion.matches&&age<3.15
-  const subject=close?event.actor:lead
+  const subject=locked?selected:close?event.actor:lead
   const rise=r=>Math.min(1,Math.max(0,(t-(r?.evolveAt??Infinity))/.55))
   const lane=r=>(r.lane-(n+1)/2)*1.65
   const target=t<=0||!lead?0:lane(lead)
@@ -288,7 +308,21 @@ function createBroadcast(track){
    shot=event.evo?'EVOLUTION':'SKILL'
   }
   const center=[close?subject.progress*course:x,.54+.22*rise(subject),close?lane(subject):focus]
-  if(close&&['brain','phone'].includes(event.id))center[1]=.9
+  if(locked){
+   center[0]=(selected.progress||0)*course+coast(selected)
+   center[2]=lane(selected)
+   offsetCam=[2.1,1.35,3.6].map(v=>v*zoom)
+   shot='LANE '+selected.lane
+  }
+  const viewX=center[0]
+  const section=lead?.layout?.find(s=>viewX>=s.start-42&&viewX<=s.start+162)
+  if(section&&!opening&&!finish&&!close&&!wide&&mode.value==='auto'){
+   offsetCam=[2.6,2.25,6.2]
+   center[1]=section.height>1.5?1.68:.92
+   if(section.height>1.5)offsetCam=[3,2.45,7.3]
+  }
+  if(locked||close)center[1]+=fallPose(subject,t)?.jump??courseMotion(subject,viewX,t)?.jump??0
+  if(close&&['brain','phone'].includes(event.id))center[1]+=.36
   if(close&&['panic','parcel','heart'].includes(event.id))center[1]=.8
   if(close&&event.hits.length){
    const widen=Math.min(1,Math.max(0,(age-.82)/.7))
@@ -330,13 +364,19 @@ function createBroadcast(track){
     caption=s<introSeconds-3?'READY':String(Math.ceil(introSeconds-s))
     subtitle=s<introSeconds-3?'출발선에 서세요':''
    }
-  }else if(finish){
+  }else if(finish&&!locked){
    const remaining=order.filter(r=>r.progress<1)
    const chase=scene.since>2.1&&remaining.length>=Math.max(2,Math.ceil(n*.25))
-   if(scene.outro){
-    center[0]=course+coast(lead)
+   if(scene.outro!=null){
+    const pan=reducedMotion.matches?1:eased(scene.outro/1.65)
+    const pose=eased(victory/.75)
+    center[0]=course+coast(lead)*eased(scene.outro/.48)
+    center[1]=.61+.22*rise(lead)+pose*(.39-.22*rise(lead))
     center[2]=lane(lead)
-    offsetCam=[3.45,.36,1.16]
+    const orbit=reducedMotion.matches?0:eased((victory+.2)/5)
+    const angle=1.56*(1-pan)+pan*(.34-.65*orbit)
+    const radius=5.8-2.52*pan-.46*pose
+    offsetCam=[radius*Math.cos(angle),2.45-2.22*pan-.25*pose,radius*Math.sin(angle)]
     shot='WINNER'
    }else if(chase&&!reducedMotion.matches){
     const pack=remaining[Math.floor(remaining.length/2)]
@@ -367,23 +407,30 @@ function createBroadcast(track){
   gl.clear(gl.DEPTH_BUFFER_BIT)
   gl.bindVertexArray(null)
   use(ground)
+  gl.uniform4f(location(ground,'terrain'),...(section?.color??[0,0,0]),section?.start??-500)
+  gl.uniform1i(location(ground,'surfaceType'),({mud:1,ice:2,turbo:3})[section?.id]??0)
   gl.drawArrays(gl.TRIANGLES,0,3)
   ctx.clearRect(0,0,w,h)
   const labels=[],anchors=new Map()
   let count=0
   for(const r of order){
    const p=(r.progress||0)*course+coast(r),z=lane(r)
-   const d=minus([p,1.35+.5*rise(r),z],eye),depth=dot(d,forward)
+   const motion=section?courseMotion(r,p,t):null
+   const fall=fallPose(r,t)
+   const jump=fall?.jump??motion?.jump??0
+   const d=minus([p,1.35+.5*rise(r)+jump,z],eye),depth=dot(d,forward)
    if(depth<1.55||Math.abs(dot(d,rightDir))>depth*w/h/lens+1)continue
    const u=w/2+dot(d,rightDir)*lens*h/(2*depth)
    const v=h/2-dot(d,upDir)*lens*h/(2*depth)
    if(v>h+30||v< -h*.8)continue
-   const power=t<0?0:Math.min(1,t*6,Math.max(0,1-(t-r.end)/1.12))
+   const power=t<0?0:Math.min(1,t*6,1-braking(r)**3)
    const hit=event&&affected(event,r,age)
-   const action=event?.actor===r?event.id:''
+   const action=victory>=0&&r===lead?'victory':event?.actor===r?event.id:''
    const base=count*jointCount*12
-   chimpGait(palette,count,p,r.lane,power,rise(r),action,age)
-   if(hit?.amount<0&&!reducedMotion.matches){
+   const stride=power*(1-.75*(motion?.slide??0))*(1-.66*Math.min(1,jump))
+   chimpGait(palette,count,p,r.lane,stride,rise(r),fall?'':action,action==='victory'?victory:age,fall)
+   if(jump)for(let j=base+7;j<base+jointCount*12;j+=12)palette[j]+=jump
+   if(!fall&&hit?.amount<0&&!reducedMotion.matches){
     // Recoil the whole rig around the feet, keeping the runner in its lane.
     const elapsed=age-hit.land
     const angle=.42*Math.sin(elapsed*14)*Math.exp(-elapsed*3)
@@ -408,7 +455,7 @@ function createBroadcast(track){
    }
    const cap=r.hat.id
    rows.set([p,z,2*cap+(action?1:0),rise(r)],count++*4)
-   labels.push({r,u,v})
+   labels.push({r,u,v,fall})
   }
   gl.bindVertexArray(mesh)
   gl.bindBuffer(gl.ARRAY_BUFFER,instances)
@@ -440,26 +487,26 @@ function createBroadcast(track){
     }
    }
    gl.enableVertexAttribArray(4)
-   if(event)props(use,event,age,anchors,lane)
+   if(event||section)props(use,event,age,anchors,lane,section,viewX,center[2],n,t)
   }
 
 
   ctx.textAlign='center'
   ctx.font='bold 13px Arial, sans-serif'
   const boxes=[]
-  for(const {r,u,v} of labels){
-   if(close||opening||finish&&!scene.outro)continue
+  for(const {r,u,v,fall} of labels){
+   if(close||opening||(locked?r!==selected:finish))continue
    const first=t>0&&r===lead
-   const text=(rise(r)===1?'진화 ':'')+(first?'1위  ':'')+r.lane+' · '+r.name
+   const text=(fall?fall.label+' ':rise(r)===1?'진화 ':'')+(first?'1위  ':'')+r.lane+' · '+r.name
    const length=Math.min(144,ctx.measureText(text).width+18)
    const y=Math.max(36,v-15)
-   if(!first&&(u<12||u>w-12||y>h-35||boxes.some(b=>Math.abs(b.y-y)<25&&Math.abs(b.u-u)<(b.length+length)/2)))continue
+   if(!locked&&!first&&(u<12||u>w-12||y>h-35||boxes.some(b=>Math.abs(b.y-y)<25&&Math.abs(b.u-u)<(b.length+length)/2)))continue
    boxes.push({u,y,length})
-   ctx.fillStyle=first?'#ffda58':'#0c1224dd'
+   ctx.fillStyle=first||locked?'#ffda58':'#0c1224dd'
    ctx.beginPath()
    ctx.roundRect(u-length/2,y-12,length,24,7)
    ctx.fill()
-   ctx.fillStyle=first?'#181827':'white'
+   ctx.fillStyle=first||locked?'#181827':'white'
    ctx.fillText(text,u,y+4,length-12)
   }
   if(opening){
@@ -481,12 +528,40 @@ function createBroadcast(track){
    ctx.shadowBlur=0
    return
   }
+  if(victory>=0){
+   ctx.save()
+   ctx.globalAlpha=eased(victory/.5)
+   ctx.shadowColor='#000'
+   ctx.shadowBlur=7
+   ctx.fillStyle='#ffda58'
+   ctx.font='italic 900 16px Arial'
+   const titleX=w>500?w*.22:w/2
+   const titleY=w>500?h*.72:h-51
+   ctx.fillText('CHIMP CUP   /   CHAMPION',titleX,titleY,w*.37)
+   ctx.font='900 '+Math.min(32,w*.065)+'px Arial, sans-serif'
+   ctx.fillStyle='white'
+   ctx.fillText(lead.name,titleX,titleY+30,w>500?w*.36:w*.72)
+   ctx.restore()
+   return
+  }
   ctx.fillStyle='#091325df'
   ctx.fillRect(12,h-37,184,26)
   ctx.fillStyle='#ffda58'
-  ctx.fillText(shot+'   /   '+Math.floor(x)+' m',104,h-19)
-  ctx.fillRect(0,h-4,w*x/course,4)
-  if(event)drawSkill(ctx,w,h,event,age,close)
+  const distance=locked?Math.min(course,viewX):x
+  ctx.fillText(shot+'   /   '+Math.floor(distance)+' m',104,h-19)
+  ctx.fillRect(0,h-4,w*distance/course,4)
+  if(section&&!event&&viewX>section.start-24&&viewX<section.start+120){
+   ctx.fillStyle='#081329db'
+   ctx.fillRect(12,12,192,56)
+   ctx.textAlign='left'
+   ctx.fillStyle='#ffda58'
+   ctx.font='bold 17px sans-serif'
+   ctx.fillText(section.title,24,35)
+   ctx.fillStyle='white'
+   ctx.font='13px sans-serif'
+   ctx.fillText(viewX<section.start?Math.ceil(section.start-viewX)+'m 앞':section.hint,24,55)
+  }
+  if(event&&(!locked||event.actor===selected))drawSkill(ctx,w,h,event,age,close)
  }
  return draw
 }

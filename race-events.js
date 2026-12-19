@@ -15,12 +15,27 @@ const skills=[
 ]
 const evolution=['진화!!','손이 두 개나 남는다?!',null,'#ffdf52','evo']
 const stepHz=10
+function fallPose(r,t){
+ const f=r.falls?.find(f=>t>=f.start&&t<f.end)
+ if(!f)return null
+ const age=t-f.start,left=f.end-t
+ const smooth=v=>{const u=Math.min(1,v);return u*u*(3-2*u)}
+ const down=smooth(age/.35)*smooth(left/.58)
+ const roll=f.roll&&!reducedMotion.matches
+ const turn=Math.min(1,age/1.28)
+ const angle=roll?Math.PI*2*(1-(1-turn)**2)+.36*down:.36*down
+ const bounce=roll?.09*Math.abs(Math.sin(angle*2))*down:0
+ return {down,roll,angle,bounce,jump:f.height*(1-smooth(age/.32)),label:left<.58?'기상':roll&&turn<1?'구르기':'넘어짐'}
+}
 // Simulate in fixed steps so camera frame rate never affects the finishing order.
 function planRace(runners){
  const events=[],bag=[]
+ const layout=newCourse()
  let active=null
  for(const r of runners){
-  r.samples=[0];r.rank=0;r.progress=0;r.end=Infinity;r.evolveAt=Infinity
+  r.layout=layout
+  r.form=Object.fromEntries(layout.map(s=>[s.id,Array.from({length:6},()=>Math.random())]))
+  r.falls=[];r.samples=[0];r.rank=0;r.progress=0;r.end=Infinity;r.evolveAt=Infinity
   r.speed=10;r.pace=10;r.meters=0;r.skill=null
  }
  // Four spaced opportunities at most, including evolution.
@@ -57,11 +72,26 @@ function planRace(runners){
    if(step%20===0)r.pace=8.4+Math.random()*3.2
    const boost=active?skillSpeed(active,r,now):0
    const gap=step-r.meters
-   const speed=r.pace+Math.max(-1.4,Math.min(1.7,gap*.075))+boost+(now>=r.evolveAt?.35:0)
+   const terrain=courseMotion(r,r.meters)
+   const speed=r.pace+Math.max(-1.4,Math.min(1.7,gap*.075))+boost+(now>=r.evolveAt?.35:0)+(terrain?.speed??0)
    r.speed+=(speed-r.speed)*.32
-   const delta=Math.max(.5,r.speed)/stepHz
+   let fall=r.falls.at(-1)
+   if(terrain?.trip!=null&&fall?.key!==terrain.trip&&(!fall||now>=fall.end+1)){
+    const roll=Math.random()<.48
+    fall={key:terrain.trip,start:now,end:now+(roll?2.1:1.65),roll,height:terrain.jump}
+    r.falls.push(fall)
+   }
+   let factor=1
+   if(fall&&now<fall.end){
+    const age=now-fall.start
+    const tumble=fall.roll?.58*Math.max(0,1-age/1.28):.67*Math.max(0,1-age/.48)
+    const recover=Math.max(0,1-(fall.end-now)/.65)
+    factor=Math.max(tumble,recover*recover)
+   }
+   const delta=Math.max(.5,r.speed)*factor/stepHz
    if(r.meters+delta>=course){
     r.end=now+(course-r.meters)/(delta*stepHz)
+    r.finishSpeed=delta*stepHz
     left--
    }
    r.meters+=delta

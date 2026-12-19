@@ -103,6 +103,7 @@ function createProps(gl,program){
   for(const x of [-.1,0,.1])for(const y of [-.11,.005])box(x,y,.027,.062,.063,.01,0x164169)
  })
  model('drop',()=>ball(0,0,0,.029,.064,.029,0x59dfff))
+ terrainModels(model,box,ball,surface)
  const vao=gl.createVertexArray()
  gl.bindVertexArray(vao)
  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
@@ -117,11 +118,12 @@ function createProps(gl,program){
   gl.uniform2f(spin,rotation,yaw)
   gl.drawArrays(gl.TRIANGLES,...ranges[id])
  }
- return (use,event,age,anchors,lane)=>{
+ return (use,event,age,anchors,lane,section,x,focus,n,t)=>{
   use(shader)
   gl.bindVertexArray(vao)
   gl.enable(gl.DEPTH_TEST)
-  drawProps(draw,event,age,anchors,lane)
+  if(section)drawTerrain(draw,section,x,focus,n,t)
+  if(event)drawProps(draw,event,age,anchors,lane)
  }
 }
 function drawProps(draw,e,age,anchors,lane){

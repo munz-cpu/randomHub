@@ -12,7 +12,12 @@ function raceClock(song,runners){
  const first=Math.min(...runners.map(r=>r.end))
  const rate=first/(raceSeconds*racePace(1))
  const finalRate=rate*(1+gain)
- for(const r of runners)r.record=raceSeconds+(r.end-first)/finalRate
+ for(const r of runners){
+  r.record=raceSeconds+(r.end-first)/finalRate
+  // A quadratic velocity falloff travels v0 * duration / 3.
+  const runout=r.end===first?24:18+(r.lane%5)*.55
+  r.stopAt=r.end+3*runout/r.finishSpeed
+ }
  let source=0,previous=performance.now(),crossed=null,stopped=false,resumed=false
  let fallback=false,waiting=0
  function play(){
@@ -59,7 +64,7 @@ function raceClock(song,runners){
   }
   const t=since>=0?first+(elapsed-raceSeconds)*finalRate:
    racePace(elapsed/raceSeconds)*raceSeconds*rate
-  return {elapsed,t,since,mono,intro:elapsed<0?source:null}
+  return {elapsed,t,since,mono,finalRate,intro:elapsed<0?source:null}
  }
  clock.skipIntro=()=>{
   if(source>=introSeconds||song.currentTime>=introSeconds)return
