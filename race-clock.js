@@ -8,8 +8,9 @@ function racePace(fraction){
  const u=Math.max(0,Math.min(1,(fraction-sprintStart)/span))
  return fraction+gain*(span*u*u*u*(1-u/2)+Math.max(0,fraction-sprintEnd))
 }
-// Five attacks immediately before the finish vocal, in soundtrack seconds.
-const finishBeats=[254.91,255.38,255.83,256.06,256.30]
+// Lead the five cuts by one beat. Hold the last close-up until the vocal.
+const cutLead=.46
+const finishBeats=[254.91,255.38,255.83,256.06,256.30].map(at=>at-cutLead)
 function raceClock(song,runners){
  const cast=[],pool=[]
  for(const beat of finishBeats){

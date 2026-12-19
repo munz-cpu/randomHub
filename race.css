@@ -59,7 +59,12 @@ body:has(.expanded){overflow:hidden}
 #rankList{margin:0;padding:6px;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;scrollbar-width:thin;scrollbar-color:#506383 transparent}
 #rankList li{height:calc(var(--slot) + 6px);padding:0 4px;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
 #rankList li strong{grid-area:1/2;text-align:right;color:#a7b6ce;font-style:italic}
-#rankList li button{display:block;grid-area:1/3;min-width:0;height:100%;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-shadow:inherit;text-align:left;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rankList li button{display:flex;align-items:center;justify-content:flex-start;gap:4px;grid-area:1/3;min-width:0;height:100%;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-shadow:inherit;text-align:left;cursor:pointer;white-space:nowrap}
+#rankList button span{min-width:0;overflow:hidden;text-overflow:ellipsis;color:inherit;font:inherit}
+#rankList button b:empty{display:none}
+#rankList button b{flex:none;font-size:.82em;line-height:1.6;padding:0 4px;border-radius:5px;background:#491f11e8;color:#ffdf87}
+#rankList button b.rage{background:#a31119;color:white}
+#rankList button b.recover{background:#114838;color:#a3ffce}
 #rankList li button:hover,#rankList li button:focus-visible{text-decoration:underline}
 #rankList li button[aria-pressed=true]{color:#69f5ff}
 #rankList li.boost{color:#ffce54}

@@ -152,6 +152,47 @@ void main(){
  color=vec4(mix(col,vec3(.48,.53,.68),min(.53,nearD*.003)),1.);
 }`
 
+// Store the view relative to the moving front so a pan never stops the race.
+function leaderCamera(){
+ let last,pan
+ return (now,x,center,offset,key)=>{
+  const target=[center[0]-x,center[1],center[2],...offset]
+  if(!last||now<last.time||now-last.time>.55||!key)pan=null
+  else if(last.key!==key){
+   const gap=Math.hypot(last.pose[0]-target[0],last.pose[2]-target[2])
+   const duration=last.key ? .58 : .88
+   const lift=Math.max(0,Math.min(18,gap*.53)-Math.max(0,last.pose[4]-target[4]))
+   pan={from:last.pose,start:now,duration:Math.min(1.35,duration+gap*.035),lift}
+  }
+  if(pan){
+   const u=Math.min(1,(now-pan.start)/pan.duration)
+   const mix=u*u*(3-2*u)
+   for(let i=0;i<6;i++)target[i]=pan.from[i]+(target[i]-pan.from[i])*mix
+   // Open up the frame between the two subjects, then settle on first place.
+   const lift=pan.lift*4*mix*(1-mix)
+   target[4]+=lift
+   target[5]+=lift*.65
+   if(u===1)pan=null
+  }
+  last={time:now,key,pose:target}
+  center[0]=x+target[0]
+  for(let i=1;i<3;i++)center[i]=target[i]
+  return target.slice(3)
+ }
+}
+
+function fitRaceName(ctx,text,width){
+ if(ctx.measureText(text).width<=width)return text
+ const chars=Array.from(text)
+ let lo=0,hi=chars.length
+ while(lo<hi){
+  const mid=Math.ceil((lo+hi)/2)
+  if(ctx.measureText(chars.slice(0,mid).join('')+'…').width<=width)lo=mid
+  else hi=mid-1
+ }
+ return chars.slice(0,lo).join('')+'…'
+}
+
 function createBroadcast(track){
  const canvas=track.querySelector('canvas'),hud=track.querySelector('.overlay'),ctx=hud.getContext('2d')
  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false})
@@ -230,7 +271,8 @@ function createBroadcast(track){
  const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0)
  const minus=(a,b)=>a.map((v,i)=>v-b[i])
  let packRunner,packSlot=-1
- let focus=0,last=0,current=[],time=-4,active,scene
+ const followLeader=leaderCamera()
+ let current=[],time=-4,active,scene
  const mode=track.querySelector('select')
  const locations=new Map()
  function location(p,k){
@@ -289,10 +331,7 @@ function createBroadcast(track){
   const subject=victim|| (portrait?portrait.runner:locked?selected:close?event.actor:pack?packRunner:lead)
   const rise=r=>Math.min(1,Math.max(0,(t-(r?.evolveAt??Infinity))/.55))
   const lane=r=>(r.lane-(n+1)/2)*1.65
-  const target=t<=0||!lead?0:lane(lead)
-  const dt=Math.max(0,t-last)
-  focus=Math.abs(target-focus)>4||t<0?target:focus+(target-focus)*(1-Math.exp(-dt*8))
-  last=t
+  const focus=t<=0||!lead?0:lane(lead)
   const wide=mode.value==='wide'||reducedMotion.matches
   const overview=t<0||wide
   const zoom=Math.max(1,1.35*h/w)
@@ -375,8 +414,9 @@ function createBroadcast(track){
    }
    shot=push?'RAGE':'IMPACT'
   }
-  const viewX=center[0]
-  const section=lead?.layout?.find(s=>viewX>=s.start-42&&viewX<=s.start+162)
+  let viewX=center[0]
+  const sectionAt=pos=>lead?.layout?.find(s=>pos>=s.start-42&&pos<=s.start+162)
+  let section=sectionAt(viewX)
   if(section&&!victim&&!pack&&!portrait&&!opening&&!finish&&!close&&!wide&&mode.value==='auto'){
    offsetCam=[2.6,2.25,6.2]
    center[1]=section.height>1.5?1.68:.92
@@ -452,6 +492,13 @@ function createBroadcast(track){
     offsetCam=[.06,2.45,5.8]
     shot='PHOTO FINISH'
    }
+  }
+  const tracking=lead&&t>0&&!opening&&!finish&&!wide&&!locked&&!portrait&&!victim&&!pack&&!close
+  const key=tracking?[lead.lane,mode.value,shot,section?.id].join('/'):null
+  offsetCam=followLeader(scene?.elapsed??t,x,center,offsetCam,key)
+  if(viewX!==center[0]){
+   viewX=center[0]
+   section=sectionAt(viewX)
   }
   const eye=center.map((v,i)=>v+offsetCam[i])
   const forward=norm(minus(center,eye)),rightDir=norm([-forward[2],0,forward[0]])
@@ -573,24 +620,38 @@ function createBroadcast(track){
    ctx.fillStyle='#000'
    ctx.fillRect(0,0,w,h*.095)
    ctx.fillRect(0,h*.905,w,h*.095)
+   ctx.fillStyle='#ffda58'
+   ctx.font='900 '+Math.min(20,h*.058)+'px sans-serif'
+   ctx.fillText(fitRaceName(ctx,subject.lane+' · '+subject.name,w*.68),w/2,h*.965)
    return
   }
   const boxes=[]
-  for(const {r,u,v,fall} of labels){
-   if(victim||close||opening||(locked?r!==selected:finish))continue
+  // Give the featured runner first choice of space when several heads overlap.
+  const featured=locked||victim||close||finish||pack&&!aerial
+  const priority=featured?labels.find(label=>label.r===subject):null
+  const tags=priority?[priority,...labels.filter(label=>label!==priority)]:labels
+  for(const {r,u,v,fall} of tags){
+   if(opening&&intro>=15&&intro<24)continue
+   const main=featured&&r===subject
+   if(locked&&!main)continue
+   if(!main&&(u<0||u>w||v>h||v< -20))continue
    const first=t>0&&r===lead
    const item=itemFrame(r,t)
-   const text=(fall?fall.label+' ':item?item+' ':rise(r)===1?'진화 ':'')+(first?'1위  ':'')+r.lane+' · '+r.name
-   const length=Math.min(144,ctx.measureText(text).width+18)
-   const y=Math.max(36,v-15)
-   if(!locked&&!first&&(u<12||u>w-12||y>h-35||boxes.some(b=>Math.abs(b.y-y)<25&&Math.abs(b.u-u)<(b.length+length)/2)))continue
-   boxes.push({u,y,length})
-   ctx.fillStyle=first||locked?'#ffda58':'#0c1224dd'
+   const prefix=featured||opening?'':fall?fall.label+' ':item?item+' ':rise(r)===1?'진화 ':''
+   const text=fitRaceName(ctx,prefix+(first?'1위  ':'')+r.lane+' · '+r.name,main?164:132)
+   const length=ctx.measureText(text).width+18
+   const minY=opening?h*.088+18:30
+   const y=Math.max(minY,Math.min(h-46,v-15))
+   const left=length/2+8
+   const tx=Math.min(w-left,Math.max(left,u))
+   if(!main&&boxes.some(b=>Math.abs(b.y-y)<25&&Math.abs(b.u-tx)<(b.length+length)/2))continue
+   boxes.push({u:tx,y,length})
+   ctx.fillStyle=first||main?'#ffda58':'#0c1224dd'
    ctx.beginPath()
-   ctx.roundRect(u-length/2,y-12,length,24,7)
+   ctx.roundRect(tx-length/2,y-12,length,24,7)
    ctx.fill()
-   ctx.fillStyle=first||locked?'#181827':'white'
-   ctx.fillText(text,u,y+4,length-12)
+   ctx.fillStyle=first||main?'#181827':'white'
+   ctx.fillText(text,tx,y+4)
   }
   if(!finish&&!opening)for(const {r,mark} of labels){
    if(mark)drawReaction(ctx,mark,t,(r===victim&&scene.reaction.group.length===1)||r===selected,r.name,w,h)
@@ -626,7 +687,7 @@ function createBroadcast(track){
    ctx.shadowColor='#000'
    ctx.shadowBlur=12
    ctx.font='italic 1000 '+Math.min(w*.097,h*(centered?.16:.085))+'px Arial, sans-serif'
-   ctx.fillText(caption,px,py,w*.8)
+   ctx.fillText(fitRaceName(ctx,caption,w*.8),px,py)
    ctx.fillStyle='#ffda58'
    ctx.font='bold '+Math.min(20,w*.04)+'px Arial, sans-serif'
    ctx.fillText(subtitle,px,py+32,w*.77)
@@ -645,7 +706,7 @@ function createBroadcast(track){
    ctx.fillText('CHIMP CUP   /   CHAMPION',titleX,titleY,w*.37)
    ctx.font='900 '+Math.min(32,w*.065)+'px Arial, sans-serif'
    ctx.fillStyle='white'
-   ctx.fillText(lead.name,titleX,titleY+30,w>500?w*.36:w*.72)
+   ctx.fillText(fitRaceName(ctx,lead.name,w>500?w*.36:w*.72),titleX,titleY+30)
    ctx.restore()
    return
   }
@@ -691,7 +752,8 @@ function drawReaction(ctx,mark,t,featured,name,w,h){
   ctx.strokeStyle='#240d0a'
   ctx.fillStyle=angry?'#ff7355':'#ffe762'
   ctx.lineWidth=5
-  const label=name+(angry?'  분노 질주!':'  피격!')
+  const suffix=angry?'  분노 질주!':'  피격!'
+  const label=fitRaceName(ctx,name,w*.55-ctx.measureText(suffix).width)+suffix
   ctx.strokeText(label,w/2,h-52,w*.55)
   ctx.fillText(label,w/2,h-52,w*.55)
  }

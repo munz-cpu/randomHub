@@ -116,7 +116,7 @@ function startRace(){
    const button=r.row.children[1]
    const active=camera.value==='lane:'+r.lane
    button.setAttribute('aria-pressed',String(active))
-   button.title=active?'자동 중계로 돌아가기':r.lane+'번 '+r.name+' 추적'
+   button.title=r.lane+'번 '+r.name+(active?' · 자동 중계로 돌아가기':' 추적')
   }
  }
  function followRunner(r){
@@ -144,6 +144,14 @@ function startRace(){
    const [place]=row.children
    const rank=String(i+1)
    if(place.textContent!==rank)place.textContent=rank
+   const reaction=reactionAt(r,t)
+   const status=r.rank?'':fallPose(r,t)?.label||
+    (reaction?(t<reaction.release?'피격':'분노'):'')
+   const badge=row.children[1].lastElementChild
+   if(badge.textContent!==status){
+    badge.textContent=status
+    badge.className=status==='분노'?'rage':status==='기상'?'recover':''
+   }
    row.classList.toggle('boost',event?.actor===r)
   })
   if(animate)order.forEach((r,i)=>{
@@ -298,9 +306,9 @@ function startRace(){
   list.scrollTop=0
   for(const r of runners){
    const row=document.createElement('li')
-   row.innerHTML='<strong></strong><button type="button"></button><small hidden role="img"><i></i></small>'
+   row.innerHTML='<strong></strong><button type="button"><span></span><b></b></button><small hidden role="img"><i></i></small>'
    row.children[1].onclick=()=>followRunner(r)
-   row.children[1].textContent=r.name
+   row.children[1].firstElementChild.textContent=r.name
    row.title=r.lane+'번 레인 · '+r.name+' · '+r.hat.name
    list.append(row)
    r.row=row
