@@ -425,7 +425,9 @@ function createBroadcast(track){
   const automatic=mode.value==='auto'&&!reducedMotion.matches
   const portrait=automatic&&scene?.portrait
   const victim=automatic&&!opening&&!finish&&!portrait&&scene?.reaction?.runner
-  const close=!victim&&!portrait&&event&&mode.value==='auto'&&!reducedMotion.matches&&age<3.15
+  const bus=event?.id==='bus'&&event.stopX!=null
+  const kickShot=bus&&event.kicker&&age>=busTiming.resume
+  const close=!victim&&!portrait&&event&&mode.value==='auto'&&!reducedMotion.matches&&age<(bus?4.35:3.15)
   // Hold a particular runner for the entire shot even as places change.
   const slot=scene?.fieldShot
   const pack=automatic&&!opening&&!finish&&!portrait&&!victim&&!close&&slot!=null&&n>1
@@ -436,7 +438,7 @@ function createBroadcast(track){
   }
   const aerial=pack&&slot%3===1
   const tracked=scene?.cameraLeader??lead
-  const subject=victim|| (portrait?portrait.runner:locked?selected:close?event.actor:pack?packRunner:tracked)
+  const subject=victim|| (portrait?portrait.runner:locked?selected:close?(kickShot?event.kicker:event.actor):pack?packRunner:tracked)
   const rise=r=>Math.min(1,Math.max(0,(t-(r?.evolveAt??Infinity))/.55))
   const lane=r=>(r.lane-(n+1)/2)*1.65
   const brawl=scene?.mob?.length&&victory>=1.15?podiumBrawl(scene.mob,lead,victory,lane,coast,eased):null
@@ -464,10 +466,18 @@ function createBroadcast(track){
    if(event.id==='brain')offsetCam=[1.55,.44,2.95]
    if(event.id==='gas')offsetCam=[-2.2,1.1,3.2]
    if(event.id==='skip')offsetCam=[.2,1.2,5.4]
-   if(event.id==='bus')offsetCam=[.6,.9,5]
+   if(bus){
+    const side=event.busLane>event.actor.lane?-1:1
+    offsetCam=[-1.25,1.38,side*6.35].map(v=>v*zoom)
+   }
    shot=event.evo?'EVOLUTION':'SKILL'
   }
   const center=[(subject?.progress||0)*course,.54+.22*rise(subject),close?lane(subject):focus]
+  if(close&&bus){
+   center[0]+=kickShot?1.08:.95+2.6*Math.max(0,1-age/busTiming.stop)
+   center[1]=1.04
+   center[2]=(lane(subject)+lane({lane:event.busLane}))/2
+  }
   if(locked){
    center[0]=(selected.progress||0)*course+coast(selected)
    center[2]=lane(selected)
@@ -521,9 +531,13 @@ function createBroadcast(track){
    center[1]=section.height>1.5?1.68:.92
    if(section.height>1.5)offsetCam=[3,2.45,7.3]
   }
-  if(victim||locked||close)center[1]+=fallPose(subject,t)?.jump??courseMotion(subject,viewX,t)?.jump??0
-  if(close&&['brain','phone'].includes(event.id))center[1]+=.36
-  if(close&&['panic','parcel','heart'].includes(event.id))center[1]=.8
+  if(victim||locked||(close&&!bus))center[1]+=fallPose(subject,t)?.jump??courseMotion(subject,viewX,t)?.jump??0
+  if(close&&!bus){
+   const lift={panic:.21,parcel:.25,heart:.25,phone:.44,wifi:.48,skip:.64,evo:.72,
+    sale:.4,peel:.36,office:.38,gas:.22,brain:.42}[event.id]??0
+   center[1]=.54+.22*rise(subject)+lift
+  }
+  if(victim&&event?.hits.some(hit=>hit.target===victim))center[1]+=.22
   let caption='',subtitle=''
   if(opening){
    const sweep=Math.min(9,(n-1)*.825)
@@ -610,10 +624,20 @@ function createBroadcast(track){
    const p=actor?.x??(r.progress||0)*course+coast(r),z=actor?.z??lane(r)
    const motion=section?courseMotion(r,p,t):null
    const fall=actor?.fall??fallPose(r,t)
-   const jump=actor?.jump??fall?.jump??motion?.jump??0
+   const kicker=bus&&event.kicker===r&&age>=busTiming.stop
+   const hailing=bus&&event.actor===r
+   const plant=kicker?eased((age-2.85)/.25)*(1-eased((age-3.5)/.3)):
+    hailing?eased((age-1.4)/.3)*(1-eased((age-2.9)/.3)):0
+   const impact=event&&affected(event,r,age)
+   const sinceHit=impact?age-impact.land:0
+   const launch=event?.actor===r?({skip:[.78,.88,.72],gas:[1,.8,.34],evo:[.65,.67,.48],panic:[.38,.65,.39]})[event.id]:null
+   const arc=launch?(age-launch[0])/launch[1]:0
+   const hop=arc>0&&arc<1?launch[2]*4*arc*(1-arc):
+    impact&&['evo','skip','sale'].includes(event.id)?.4*Math.sin(Math.PI*Math.min(1,sinceHit/.52)):0
+   const jump=(actor?.jump??fall?.jump??Math.max(motion?.jump??0,hop))*(1-plant)
    const tagHeight=victory>=0&&r===lead?
     1.93+victoryPose(victory).jump-1.08*(actor?.fall?.down??0):
-    1.35+.5*(actor?.stand??rise(r))+jump
+    (impact||event?.actor===r||kicker?1.88:1.35+.5*(actor?.stand??rise(r)))+jump
    const d=minus([p,tagHeight,z],eye),depth=dot(d,forward)
    if(depth<1.55||Math.abs(dot(d,rightDir))>depth*w/h/lens+1)continue
    const u=w/2+dot(d,rightDir)*lens*h/(2*depth)
@@ -621,11 +645,13 @@ function createBroadcast(track){
    if(r!==portrait?.runner&&(v>h+30||v< -h*.8))continue
    const power=t<0?0:Math.min(1,t*6,1-braking(r)**3)
    const reaction=reactionAt(r,t)
-   const rage=actor?.rage??(reaction&&t>=reaction.release?Math.min(1,(t-reaction.release)*9,(reaction.end-t)*4):0)
-   const action=actor?.swat?'swat':victory>=0&&r===lead?'victory':event?.actor===r?event.id:''
+   const rage=kicker?eased((age-2.75)/.28)*(1-eased((age-4)/.38)):
+    actor?.rage??(reaction&&t>=reaction.release?Math.min(1,(t-reaction.release)*9,(reaction.end-t)*4):0)
+   const action=kicker?'busKick':actor?.swat?'swat':victory>=0&&r===lead?'victory':
+    impact?'react:'+event.id:event?.actor===r?event.id:''
    const base=count*jointCount*12
-   const stride=power*(1-.75*(motion?.slide??0))*(1-.66*Math.min(1,jump))
-   const poseAge=action==='victory'?victory:actor?.swat?victory-6.23:age
+   const stride=power*(1-plant)*(1-.75*(motion?.slide??0))*(1-.66*Math.min(1,jump))
+   const poseAge=action==='victory'?victory:actor?.swat?victory-6.23:impact?sinceHit:age
    chimpGait(palette,count,actor?.steps??p,r.lane,actor?.stride??stride,Math.max(rise(r),actor?.stand??0),fall?'':action,poseAge,fall)
    if(actor?.yaw)faceRunner(palette,base,actor.yaw)
    if(jump)for(let j=base+7;j<base+jointCount*12;j+=12)palette[j]+=jump
@@ -650,10 +676,10 @@ function createBroadcast(track){
      const [dx,dy,dz]=[0,4,8].map(j=>dot(point,palette.subarray(offset+j,offset+j+4)))
      return [p+dz,dy,z-dx]
     }
-    anchors.set(r,{hand:jointPoint('R_wrist'),head:jointPoint('head'),hip:jointPoint('pelvis')})
+    anchors.set(r,{hand:jointPoint('R_wrist'),left:jointPoint('L_wrist'),head:jointPoint('head'),hip:jointPoint('pelvis')})
    }
    const cap=r.hat.id
-   rows.set([p,z,2*cap+(action?1:0),rage?-rage:rise(r)],count++*4)
+   rows.set([p,z,2*cap+(action&&!impact?1:0),rage?-rage:rise(r)],count++*4)
    let body=null
    if(scene?.pass&&(r===scene.pass.from||r===scene.pass.to)){
     const point=minus([p,.47+.24*rise(r)+jump,z],eye)
@@ -661,12 +687,12 @@ function createBroadcast(track){
     body=[w/2+dot(point,rightDir)*scale,h/2-dot(point,upDir)*scale]
    }
    let mark=null
-   if(reaction||actor?.impact||(actor?.rage>0&&victory<6.35)){
+   if((kicker&&rage>0)||reaction||actor?.impact||(actor?.rage>0&&victory<6.35)){
     const j=base+boneIndex.get('head')*12,point=[...bind.head,1]
     const [dx,dy,dz]=[0,4,8].map(k=>dot(point,palette.subarray(j+k,j+k+4)))
     const rel=minus([p+dz,dy,z-dx],eye),scale=lens*h/(2*dot(rel,forward))
     mark={x:w/2+dot(rel,rightDir)*scale,y:h/2-dot(rel,upDir)*scale,scale,reaction:reaction??{
-     start:t-(victory-6.51)%.31,release:actor.impact?Infinity:t-1,end:t+1}}
+     start:kicker?event.start+2.75:t-(victory-6.51)%.31,release:actor?.impact?Infinity:t-1,end:t+1}}
    }
    labels.push({r,u,v,fall,body,mark})
   }
@@ -695,7 +721,7 @@ function createBroadcast(track){
     gl.vertexAttrib4f(4,rows[i*4],rows[i*4+1],rows[i*4+2],rows[i*4+3])
     const [start,size]=ranges[r.hat.id]
     gl.drawElements(gl.TRIANGLES,size,gl.UNSIGNED_SHORT,start)
-    if(event?.id==='brain'&&event.actor===r&&age>=.74&&age<=1.97){
+    if(event?.id==='brain'&&event.actor===r&&age>=.74&&age<(event.hits[0]?.launch??1.97)){
      gl.drawElements(gl.TRIANGLES,ranges.brain[1],gl.UNSIGNED_SHORT,ranges.brain[0])
     }
    }

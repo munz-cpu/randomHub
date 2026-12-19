@@ -95,7 +95,20 @@ function createProps(gl,program){
  model('bus',()=>{
   box(0,0,0,1.6,.73,.58,0xffb217)
   for(let i=0;i<5;i++)box(i*.295-.59,.12,0,.25,.26,.59,0x234775)
+  box(0,.38,0,1.56,.045,.59,0xffefc2)
+  box(.805,.12,0,.02,.3,.5,0x16334c)
+  box(-.805,.12,0,.02,.28,.48,0x16334c)
+  box(0,-.11,0,1.61,.052,.6,0xfff3cf)
+  for(const s of [-1,1]){
+   box(.48,-.04,s*.304,.26,.58,.026,0x17364f)
+   for(const j of [-1,1])box(.48+j*.06,.04,s*.322,.095,.36,.014,0x76c2da)
+   box(.81,-.22,s*.21,.035,.086,.096,0xffffbe)
+   box(-.81,-.22,s*.21,.035,.086,.096,0xe81924)
+  }
   for(const s of [-1,1])ball(.49*s,-.36,0,.17,.17,.33,0x212839)
+ })
+ model('brakeLights',()=>{
+  for(const s of [-1,1])ball(-.84,-.22,s*.21,.025,.062,.061,0xff6741)
  })
  model('skip',()=>{
   box(0,0,0,.38,.4,.05,0xfffcf1)
@@ -103,6 +116,37 @@ function createProps(gl,program){
   for(const x of [-.1,0,.1])for(const y of [-.11,.005])box(x,y,.027,.062,.063,.01,0x164169)
  })
  model('drop',()=>ball(0,0,0,.029,.064,.029,0x59dfff))
+ model('sheet',()=>{
+  box(0,0,0,.29,.36,.012,0xfffbee)
+  for(const side of [-1,1]){
+   for(let j=0;j<4;j++)box(-.02,.11-j*.05,side*.009,.19,.013,.006,0x46536b)
+   box(.07,-.113,side*.01,.07,.055,.007,0xe3322f)
+  }
+ })
+ model('looseBrain',()=>{
+  for(const s of [-1,1])for(let i=-1;i<=1;i++)
+   ball(s*.064,.016*(1-i*i),i*.073,.077,.096,.083,0xff82a0)
+ })
+ model('signal',()=>{
+  ball(0,0,0,.037,.037,.037,0x45ffff)
+  for(const radius of [.13,.23,.33]){
+   for(let i=-5;i<=5;i++)box(radius*Math.sin(i*.16),radius*Math.cos(i*.16),0,.053,.047,.04,0x44edff)
+  }
+ })
+ model('wave',()=>{
+  for(let i=0;i<24;i++){
+   const a=i*Math.PI/12
+   box(Math.cos(a),0,Math.sin(a),.16,.055,.16,0xffe76c)
+  }
+ })
+ model('gate',()=>{
+  for(const s of [-1,1])box(0,.86,s*.66,.09,1.72,.09,0x2beafb)
+  box(0,1.73,0,.11,.11,1.42,0xfff78d)
+ })
+ model('splitHeart',()=>{
+  ball(0,.065,0,.112,.122,.1,0xff2455)
+  box(.03,-.045,0,.13,.15,.1,0xe42345)
+ })
  itemModels(model,box,ball)
  terrainModels(model,box,ball,surface)
  const vao=gl.createVertexArray()
@@ -136,41 +180,122 @@ function drawProps(draw,e,age,anchors,lane){
  const shift=([x,y,z],a,b,c=0)=>[x+a,y+b,z+c]
  const head=pose?.head||at(actor,.9),hip=pose?.hip||at(actor,.45)
  const hand=pose?.hand||head
- const kind=id==='sale'?'peel':id
- const from=['gas','peel','sale'].includes(id)?hip:hand
+ const grip=pose?hand.map((v,k)=>(v+pose.left[k])/2):hand
+ const kind=({sale:'peel',office:'sheet',brain:'looseBrain',phone:'signal'})[id]??id
+ const from=['gas','peel'].includes(id)?hip:['heart','parcel'].includes(id)?grip:hand
+ const ground=at(actor,.04)
+ const fade=(u)=>Math.max(0,1-u)
+ if(id==='wifi'||id==='phone'){
+  const u=(age*2)%1
+  if(age<(id==='phone'?1.65:3.2))draw('signal',shift(head,0,.35+u*.17),0,.58+u*.4,-.78)
+ }
+ if(id==='wifi'){
+  for(const hit of e.hits){
+   const u=(age-hit.launch)/1.2
+   if(u<0||u>1)continue
+   const source=at(hit.target,1.3)
+   const end=at(actor,1.4)
+   for(let i=0;i<3;i++){
+    const step=(u*2+i/3)%1
+    draw('iceShot',source.map((v,k)=>v+(end[k]-v)*step),age*6,.22)
+   }
+  }
+  return
+ }
+ if(id==='evo'){
+  const u=(age-1.29)/.7
+  if(u>0&&u<1)draw('wave',ground,0,.28+u*2.55)
+  return
+ }
+ if(id==='skip'){
+  for(const ts of [.94,1.68]){
+   if(age>ts-.55&&age<ts+.54)draw('gate',[distanceAt(actor,e.start+ts)*course,0,lane(actor)],0,1,0)
+  }
+  if(age<.95)draw('skip',shift(hand,.05,.1,-.12),0,.85,-.65)
+  else if(age<1.87)for(let i=0;i<4;i++){
+   const u=(age-.95)/.92
+   draw('skip',shift(hip,-u*(2+i),.8*Math.sin(u*Math.PI),u*(i-1.5)),i+u*7,fade(u))
+  }
+  for(const hit of e.hits){
+   const u=age-hit.land
+   if(u>=0&&u<1)draw('jet',shift(at(hit.target,.38),-.65),0,1,0)
+  }
+  return
+ }
+ if(id==='gas'&&age>=1&&age<2.55){
+  for(let i=0;i<3;i++){
+   const u=((age-1)*1.8+i/3)%1
+   draw('gas',shift(hip,-.42-u*2,.25*u),u,1.1*(1-u))
+  }
+ }
+ if(id==='sale'&&age<2.25){
+  for(let i=-1;i<2;i++)draw('peel',shift(pose?.left??hip,0,.06+i*.06,-.07),i*.46,.58)
+ }
  if(id==='panic'&&age<2&&!reducedMotion.matches){
   for(let i=0;i<4;i++){
    const u=(age*2+i*.25)%1
    draw('drop',shift(head,-.08-u*.28,.11-.3*u*u,.135+.047*i),-.55,1-u*.55)
   }
  }
- if(id==='office')draw(id,shift(hand,0,-.11),.3)
+ if(id==='office'){
+  draw(id,shift(hand,0,-.11),.3)
+  if(age>.85&&age<2.14)for(let j=0;j<4;j++){
+   const u=(age-.85)/1.29
+   draw('sheet',shift(hand,-u*(2+j),Math.sin(u*Math.PI)*.84,u*(j-1.5)),u*9+j,fade(u),j)
+  }
+ }
  if(id==='phone'&&age<1.65)draw(id,shift(hand,0,0,.05),.1)
- if(id==='bus'&&age<3.1)draw(id,shift(hip,2.7-Math.max(0,age-1)*1.5,.11,-.72))
- if(id==='skip'&&age<2)draw(id,shift(head,-.42,.33),age*4)
- if(!['panic','heart','parcel','peel','sale','gas'].includes(id))return
- if(age<1.3){
-  if(id==='gas')return
-  draw(kind,kind==='peel'?shift(hip,-.23,.05):shift(hand,0,.08,.1),0,.76)
+ if(id==='bus'&&e.stopX!=null){
+  const {stop,resume,kick}=busTiming
+  const chase=Math.max(0,1-age/stop)
+  const depart=Math.max(0,age-(e.kicker?kick:resume))
+  const fly=e.kicker&&!reducedMotion.matches?depart:0
+  const x=age<stop?actor.progress*course+5.5*chase:e.stopX
+  const point=[x+.9+(e.kicker?23*depart:16*depart*depart),
+   1.14+fly*(12-10*fly),lane({lane:e.busLane})]
+  draw(id,point,fly*6,2.15,0)
+  if(age>=stop-.24&&!depart)draw('brakeLights',point,0,2.15,0)
+ }
+ if(id==='peel'&&age<1.3){
+  draw('peel',shift(hand,0,.06),age*2,.65)
   return
  }
+ if(!['panic','heart','parcel','peel','sale','gas','office','phone','brain'].includes(id))return
+ if(age<1.3){
+  if(['gas','office','phone','brain'].includes(id))return
+  draw(kind,shift(from,.04,.04),0,id==='heart'?.92+.16*Math.sin(age*18):.76)
+  return
+ }
+ if(!e.hits.length&&['brain','phone','office','gas'].includes(id))return
  if(!e.hits.length&&age<2.1){
   const u=(age-1.3)/.8
   draw(kind,shift(from,-4*u,.08+2*u-3*u*u),-u*7,1-u*.55)
  }
  for(const hit of e.hits){
   const {target,land,launch}=hit
-  if(age<launch||age>land+.36)continue
-  const goal=anchors.get(target)?.head||at(target,.88)
+  if(age<launch||age>land+1.18)continue
+  const receiver=anchors.get(target)
+  const face=receiver?.head||at(target,.88)
+  const goal=id==='peel'?at(target,.085):id==='parcel'?shift(receiver?.hip??at(target,.5),.44,.18):
+   id==='sale'?receiver?.hand??face:shift(face,.16,0)
   const u=Math.min(1,(age-launch)/(land-launch))
   const point=from.map((v,i)=>v+(goal[i]-v)*u)
   const release=distanceAt(actor,e.start+launch)*course
   const impact=distanceAt(target,e.start+land)*course
   point[0]=release+(impact-release)*u+(from[0]-actor.progress*course)*(1-u)+(goal[0]-target.progress*course)*u
-  point[1]+=4.8*u*(1-u)
+  point[1]+=(id==='gas'||id==='phone'?.45:4.8)*u*(1-u)
   if(age>land){
-   const fall=(age-land)/.36
-   draw(kind,shift(goal,-.45*fall,-.65*fall*fall,.17),fall*4,1-fall)
+   const dt=age-land,fall=dt/.48
+   const size=Math.min(1,(1.18-dt)*4)
+   if(id==='heart'){
+    for(const s of [-1,1])draw('splitHeart',shift(goal,.06,.25*fall-.34*fall*fall,s*(.08+.14*fall)),s*fall,fade(dt))
+   }else if(id==='office')draw(kind,goal,.1,size,-1.57)
+   else if(id==='parcel')draw(kind,goal,0,size)
+   else if(id==='sale')draw(kind,goal,dt*4,.62*size)
+   else if(id==='gas'||id==='panic'||id==='brain')draw(kind,shift(goal,0,.08,.05),dt*2,.83*size)
+   else if(id==='phone')draw(kind,shift(face,0,.34+dt*.26),0,.65*size,-1.4)
+   else if(id==='peel'&&dt<.58)draw(kind,[impact,.08,lane(target)],.2,.75)
+   else if(fall<1)draw(kind,shift(goal,-.45*fall,-.65*fall*fall,.17),fall*4,1-fall)
   }else draw(kind,point,u*6.28,.8+.55*Math.sin(u*Math.PI),u*3)
  }
 }

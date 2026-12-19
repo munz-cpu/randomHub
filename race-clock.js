@@ -28,7 +28,7 @@ function raceClock(song,runners){
   const runout=r.end===first?24:18+(r.lane%5)*.55
   r.stopAt=r.end+3*runout/r.finishSpeed
  }
- let source=0,previous=performance.now(),crossed=null,stopped=false,resumed=false
+ let source=0,previous=performance.now(),since=-1,stopped=false,resumed=false
  let fallback=false,waiting=0
  function play(){
   song.play().catch(error=>{
@@ -40,16 +40,15 @@ function raceClock(song,runners){
  song.volume=.34
  play()
  function clock(now){
-  const dt=Math.max(0,(now-previous)/1000)
+  const dt=Math.max(0,(now-previous)/1000)*(song.playbackRate||1)
   previous=now
-  if(crossed===null){
+  if(since<0){
    const position=song.currentTime
    waiting=position>source?0:waiting+dt
    if(song.error||waiting>3)fallback=true
    source=fallback?source+dt:Math.max(source,position)
-   if(source>=finishCue)crossed=now
-  }
-  const since=crossed===null?-1:(now-crossed)/1000
+   if(source>=finishCue)since=0
+  }else since+=dt
   let elapsed=source-introSeconds
   let mono=0
   if(since>=0){

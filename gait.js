@@ -33,21 +33,30 @@ function chimpGait(buffer,row,distance,seed,drive,upright=0,action='',age=0,fall
  drive*=1-down
  upright*=1-down
  const ramp=(from,to)=>Math.min(1,Math.max(0,(age-from)/(to-from)))
+ const receiving=action.startsWith('react:')
+ const gesture=receiving?ramp(0,.16)*(1-ramp(1.04,1.35)):ramp(.06,.46)*(1-ramp(1.55,1.96))
+ const gag=action==='gas'?ramp(.08,.65)*(1-ramp(.92,1.34)):0
+ const cheer=action==='evo'?ramp(.67,1.29)*(1-ramp(1.62,2.16)):0
+ const lag=(action==='wifi'&&age<1.08)||action==='react:wifi'
+ if(lag&&age%.48<.27)drive=0
  const win=action==='victory'
+ const hail=action==='bus'?ramp(1.36,1.78)*(1-ramp(2.76,3.12)):0
+ const kick=action==='busKick'?ramp(2.92,3.16)*(1-ramp(3.52,3.79)):0
  const pose=win?victoryPose(age):null
  const stand=win?ramp(0,.46):0
  const salute=win?ramp(1.31,1.68):0
  const pump=salute*(1-ramp(5.12,5.55))*Math.sin((age-1.5)*13)
- upright=Math.max(upright,stand)
+ upright=Math.max(upright,stand,hail,kick,cheer)
+ if(receiving||['sale','office','skip','peel','wifi'].includes(action))upright=Math.max(upright,.84*gesture)
  const liftArm=ramp(.12,.72)*(1-ramp(1.6,2.05))
  const grab=action==='brain'||action==='phone'
- const toss=['panic','heart','parcel'].includes(action)
+ const toss=['panic','heart','parcel','sale'].includes(action)
  if(grab||toss)upright=Math.max(upright,liftArm*(grab?.7:.48))
  const base=row*jointCount*12
  const stride=3.55,cycle=distance/stride+seed*.317
  const beat=cycle*Math.PI*2
  const hipY=.421+.033*drive*Math.sin(beat+1.1)*(1-upright)+upright*(.154+.054*drive*Math.sin(beat)**2)-(pose?.crouch??0)
- const tilt=1.225+.065*drive*Math.sin(beat-.6)-upright*(1.1-.19*drive)
+ const tilt=1.225+.065*drive*Math.sin(beat-.6)-upright*(1.1-.19*drive)+gag*.32
  const hipZ=-.25+.17*upright
  const hip=bind.L_hip
  // Map a rest joint to its animated origin, rotating first in XY, then YZ.
@@ -66,7 +75,8 @@ function chimpGait(buffer,row,distance,seed,drive,upright=0,action='',age=0,fall
   return [x,hipY+dy*Math.cos(tilt)-dz*Math.sin(tilt),hipZ+dy*Math.sin(tilt)+dz*Math.cos(tilt)]
  }
  for(const key of ['COG','waist','chest_lo','chest_hi','L_clavicle','R_clavicle','pelvis'])set(key,torso(bind[key]),tilt)
- const neck=torso(bind.neck),nod=.19+.06*drive*Math.sin(beat)-stand*.26
+ const neck=torso(bind.neck),nod=.19+.06*drive*Math.sin(beat)-stand*.26+
+  (action==='phone'?.24*Math.sin(age*18)*gesture:action==='react:gas'?.28*Math.sin(age*22)*gesture:0)
  for(const key of ['neck','head','nose','headtop']){
   const [x,y,z]=bind[key],dy=y-bind.neck[1],dz=z-bind.neck[2]
   set(key,[x,neck[1]+dy*Math.cos(nod)-dz*Math.sin(nod),neck[2]+dy*Math.sin(nod)+dz*Math.cos(nod)],nod)
@@ -96,6 +106,21 @@ function chimpGait(buffer,row,distance,seed,drive,upright=0,action='',age=0,fall
    endY+=(start[1]-.62+drive*.18+.17*swingArm-endY)*upright
    endZ+=(start[2]+drive*.13+.41*swingArm-endZ)*upright
   }
+  if(front&&hail){
+   const wave=side==='R_'?Math.sin(age*24):0
+   endY+=(start[1]+(side==='R_'?.52+.09*wave:.09)-endY)*hail
+   endZ+=(start[2]+.32+.14*wave-endZ)*hail
+  }
+  if(kick){
+   const extend=ramp(3.32,3.5)*(1-ramp(3.5,3.68))
+   if(!front&&side==='R_'){
+    endY+=(.31+.28*extend-endY)*kick
+    endZ+=(hipZ+.14+.49*extend-endZ)*kick
+   }else if(front){
+    endY+=(start[1]-.16-endY)*kick
+    endZ+=(start[2]+(side==='R_'?-.44:.44)-endZ)*kick
+   }
+  }
   if(front&&side==='R_'&&(grab||toss)){
    const pull=action==='brain'?ramp(.8,1.28):0
    const release=ramp(1,1.36)
@@ -103,6 +128,47 @@ function chimpGait(buffer,row,distance,seed,drive,upright=0,action='',age=0,fall
    const z=grab?neck[2]+.09-.25*pull:start[2]-.39+.9*release
    endY+=(y-endY)*liftArm
    endZ+=(z-endZ)*liftArm
+  }
+  if(front&&action){
+   const right=side==='R_'
+   function reachTo(y,z,amount=gesture){
+    endY+=(y-endY)*amount
+    endZ+=(z-endZ)*amount
+   }
+   switch(action){
+    case 'peel':
+     if(right)reachTo(neck[1]+.03,neck[2]+.17,ramp(.05,.4)*(1-ramp(.85,1.25)))
+     break
+    case 'office':
+     if(right)reachTo(start[1]-.32+.58*ramp(.68,1.28),start[2]+.43*Math.sin(age*4))
+     else reachTo(start[1]-.07,start[2]+.36,gesture*(1-ramp(.6,.95)))
+     break
+    case 'skip':
+     reachTo(start[1]+.06,start[2]+.23+.32*ramp(.55,.91))
+     break
+    case 'wifi':case 'react:wifi':
+     reachTo(start[1]+(right?.24:-.14),start[2]+.38,gesture*(lag?1:0))
+     break
+    case 'evo':reachTo(start[1]+.62,start[2]+.12,cheer);break
+    case 'heart':
+     reachTo(start[1]-.08+.18*Math.sin(age*12),start[2]+.18+.38*ramp(.91,1.3),gesture*(1-ramp(1.3,1.65)))
+     break
+    case 'parcel':
+     reachTo(start[1]-.29+.53*ramp(.58,1.05),start[2]+.32+.24*ramp(1.02,1.31),gesture*(1-ramp(1.3,1.62)))
+     break
+    case 'panic':
+     if(!right)reachTo(hipY+.06,hipZ+.22,gesture)
+     break
+    case 'react:gas':case 'react:panic':case 'react:phone':case 'react:office':
+     reachTo(neck[1]+.08,neck[2]+(action==='react:phone'?.01:.18))
+     break
+    case 'react:brain':case 'react:evo':
+     reachTo(start[1]+.52,start[2]+.22);break
+    case 'react:heart':reachTo(start[1],start[2]+.56);break
+    case 'react:parcel':reachTo(start[1]-.25,start[2]+.36);break
+    case 'react:sale':if(right)reachTo(neck[1]+.04,neck[2]+.2);break
+    case 'react:skip':reachTo(start[1]-.2,start[2]-.52);break
+   }
   }
   if(front&&win){
    const thump=.5+.5*Math.cos((age-.45)*Math.PI*6)*(side==='L_'?1:-1)

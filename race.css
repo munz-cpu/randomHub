@@ -86,7 +86,10 @@ body:has(.expanded){overflow:hidden}
  #rankList li{padding:0 2px;gap:4px;font-size:11px}
  #rankList small:not([hidden]){border-radius:6px}
 }
-#music{font-size:13px;color:white;border:1px solid #ffffff45;border-radius:8px;padding:8px;white-space:nowrap}
+#music,#raceSpeed{font-size:13px;color:white;border:1px solid #ffffff45;border-radius:8px;padding:8px;white-space:nowrap}
+#raceSpeed{flex:none;font-weight:900;min-width:42px}
+#raceSpeed[aria-pressed=true]{color:#17120a;background:#ffcf50}
+@media(max-width:460px){.ticker{flex-wrap:wrap}#leaders{flex:1;min-width:0}}
 @media(max-width:520px){.ticker{gap:5px;padding:10px 6px}#music,#rankToggle,#screenGo{font-size:12px;padding:7px 5px}#phase{font-size:12px}.ticker:has(#screenGo:enabled) #leaders{min-width:0}}
 #skipIntro{position:absolute;z-index:2;left:12px;bottom:11px;background:#101624e6;color:white;border:1px solid #ffffff80;padding:8px 12px;border-radius:8px;font-size:14px}
 #skipIntro[hidden]{display:none}

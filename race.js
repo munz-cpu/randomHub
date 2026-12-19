@@ -89,6 +89,7 @@ function startRace(){
    if(token!==voiceToken||!enabled)return
    const source=audio.createBufferSource(),gain=audio.createGain()
    source.buffer=buffer
+   source.playbackRate.value=playRate
    gain.gain.value=Math.min(.64,volume*2.4)/peak
    source.connect(gain).connect(audio.destination)
    source.onended=()=>{
@@ -111,6 +112,21 @@ function startRace(){
  }
  syncSound()
  const ost=$('#ost'),music=$('#music')
+ const speedButton=$('#raceSpeed')
+ let playRate=options.speed===2?2:1
+ function syncRate(){
+  ost.defaultPlaybackRate=ost.playbackRate=playRate
+  if(currentVoice)currentVoice.playbackRate.value=playRate
+  speedButton.textContent=playRate+'×'
+  speedButton.title=playRate===1?'2배속으로 전환':'기본 속도로 전환'
+  speedButton.setAttribute('aria-pressed',String(playRate===2))
+ }
+ speedButton.onclick=()=>{
+  playRate=playRate===1?2:1
+  syncRate()
+  remember({speed:playRate})
+ }
+ syncRate()
  let musicOn=localStorage.getItem('rh-ost')!=='off'
  ost.volume=.34
  function syncMusic(){
@@ -173,7 +189,10 @@ function startRace(){
    const rank=String(i+1)
    if(place.textContent!==rank)place.textContent=rank
    const reaction=reactionAt(r,t)
-   const status=r.rank?'':fallPose(r,t)?.label||
+   const busAge=event?.id==='bus'?t-event.start:-1
+   const busStatus=busAge>=busTiming.stop&&r===event.actor&&busAge<busTiming.resume?'정차':
+    busAge>=2.9&&r===event.kicker?'분노':''
+   const status=r.rank?'':busStatus||fallPose(r,t)?.label||
     (reaction?(t<reaction.release?'피격':'분노'):'')
    const badge=row.children[1].lastElementChild
    if(badge.textContent!==status){
@@ -232,7 +251,8 @@ function startRace(){
    effectBus=audio.createGain()
    effectBus.connect(audio.destination)
   }
-  const osc=audio.createOscillator(),gain=audio.createGain(),at=audio.currentTime+delay
+  const osc=audio.createOscillator(),gain=audio.createGain(),at=audio.currentTime+delay/playRate
+  length/=playRate
   osc.type=type
   osc.frequency.setValueAtTime(from,at)
   osc.frequency.exponentialRampToValueAtTime(to,at+length)
@@ -461,6 +481,20 @@ function startRace(){
     call(calls[event.id],.17)
     lastCheer=t
    }
+   if(event?.id==='bus'){
+    const age=t-event.start
+    if(age>=busTiming.stop-.16&&!event.braked){
+     event.braked=true
+     effectNote(1450,285,0,.35,'triangle')
+     effectNote(420,84,.12,.3)
+    }
+    if(event.kicker&&age>=busTiming.kick&&!event.kicked){
+     event.kicked=true
+     effectNote(250,42,0,.3,'triangle')
+     effectNote(330,1120,.04,.5)
+     call(8,.21)
+    }
+   }
    if(event&&!event.reacted&&event.hits.some(hit=>hit.amount<0&&affected(event,hit.target,t-event.start))){
     event.reacted=true
     call(rand(2)?8:9,.19)
@@ -505,9 +539,10 @@ function startRace(){
     const duration=Math.max(celebrateAt+(mob.length?9.65:5.6),...order.map(r=>(r.stopAt-t)/scene.finalRate))
     let cue=0
     const cues=[4.72,5.66,6.51,6.83,7.14,7.46,7.77]
-    let cheering=false
+    let cheering=false,outro=0,lastFrame=now
     function victory(frame){
-     const outro=(frame-now)/1000
+     outro+=(frame-lastFrame)*playRate/1000
+     lastFrame=frame
      const victoryTime=outro-celebrateAt
      if(!cheering&&victoryTime>=.65){
       cheering=true
