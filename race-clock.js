@@ -45,9 +45,10 @@ function raceClock(song,runners){
   if(since<0){
    const position=song.currentTime
    waiting=position>source?0:waiting+dt
-   if(song.error||waiting>3)fallback=true
+   // Some servers restart the song at zero after seeking past the intro.
+   if(song.error||waiting>3||(source>=introSeconds&&position<introSeconds))fallback=true
    source=fallback?source+dt:Math.max(source,position)
-   if(source>=finishCue)since=0
+   if(source>=finishCue)since=source-finishCue
   }else since+=dt
   let elapsed=source-introSeconds
   let mono=0
@@ -57,7 +58,7 @@ function raceClock(song,runners){
    if(since>=pauseAt&&!stopped){
     stopped=true
     song.volume=0
-    song.pause()
+    if(!fallback)song.pause()
    }
    if(since>=resumeAt&&!resumed){
     resumed=true

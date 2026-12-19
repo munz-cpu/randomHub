@@ -252,7 +252,7 @@ function skillSpeed(e,r,t){
   const hit=affected(e,r,a)
   if(hit&&e.id==='peel'&&!hit.slipped){
    hit.slipped=true
-   if(!(r.falls.at(-1)?.end>t)){
+   if(!r.safe&&!(r.falls.at(-1)?.end>t)){
     r.falls.push({key:'peel',start:t,end:t+1.35,roll:true,height:courseMotion(r,r.meters)?.jump??0})
    }
   }

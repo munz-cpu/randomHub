@@ -98,8 +98,14 @@ function stepItems(runners,now){
    }else registerImpact(r,hit,hit.land,hit.end,true)
   }
   r.safe=id==='shield'||id==='boots'
+  r.itemSpeed=struck&&!hit.blocked?raceItems[hit.id][3]:0
+ }
+ // A drain only accelerates its owner after the target has resolved the hit.
+ for(const r of runners){
+  const a=r.held
+  if(!a||now<a.use||now>=a.end)continue
   let speed=0
-  switch(id){
+  switch(a.id){
    case 'turbo':speed=5;break
    case 'rocket':speed=11;break
    case 'pulse':speed=(now-a.use)%1<.5?8:0;break
@@ -109,7 +115,7 @@ function stepItems(runners,now){
    case 'shield':speed=1;break
    case 'drain':if(now>=a.land&&!a.blocked)speed=4;break
   }
-  r.itemSpeed=speed+(struck&&!hit.blocked?raceItems[hit.id][3]:0)
+  r.itemSpeed+=speed
  }
 }
 
@@ -265,13 +271,15 @@ function updateReel(r,t){
  if(slot.hidden)slot.hidden=false
  const rolling=t<item.reveal,used=t>=item.use
  const state=rolling?'spinning':used?'using':'holding'
- if(slot.className!==state){
+ const id=used?item.id:item.original
+ if(slot.className!==state||slot.dataset.item!==id){
   slot.className=state
-  slot.title=rolling?'아이템 추첨 중':raceItems[used?item.id:item.original][0]+(used?' 사용 중':' 보유 중')
+  slot.dataset.item=id
+  slot.title=rolling?'아이템 추첨 중':raceItems[id][0]+(used?' 사용 중':' 보유 중')
   slot.setAttribute('aria-label',slot.title)
  }
  const strip=slot.firstElementChild
- let index=reelIds.indexOf(used?item.id:item.original),next=index,offset=0
+ let index=reelIds.indexOf(id),next=index,offset=0
  if(rolling&&!reducedMotion.matches){
   const age=t-item.pick,step=reelSteps.findLastIndex(at=>at<=age)
   const span=(reelSteps[step+1]??reelDuration)-reelSteps[step]

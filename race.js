@@ -9,9 +9,11 @@ function raceNames(text){
   for(let i=0;i<Number(n);i++)names.push(name)
  }
  return names.map(name=>{
-  const n=(seen.get(name)||0)+1
+  if(counts.get(name)===1)return name
+  let n=(seen.get(name)||0)+1
+  while(counts.has(name+' #'+n))n++
   seen.set(name,n)
-  return counts.get(name)>1?name+' #'+n:name
+  return name+' #'+n
  })
 }
 
@@ -44,15 +46,17 @@ function startRace(){
  $('.game').replaceWith($('#raceUI').content.cloneNode(true))
  const track=$('#track'),input=$('#setup textarea'),go=$('#go'),board=$('#podium'),hint=$('#hint')
  const select=$('#setup select'),title=$('#setup input'),key='rh-presets-v1'
- const saved=new Map(JSON.parse(localStorage.getItem(key)||'[]'))
+ const presets=readJSON(key)
+ let saved=new Map(Array.isArray(presets)?presets.filter(p=>
+  Array.isArray(p)&&typeof p[0]==='string'&&typeof p[1]==='string'):[])
  const optionsKey='rh-race-options-v1'
- let options={}
- try{options=JSON.parse(localStorage.getItem(optionsKey))||{}}catch{}
+ const stored=readJSON(optionsKey)
+ const options=stored&&typeof stored==='object'&&!Array.isArray(stored)?stored:{}
  function remember(changes){
   Object.assign(options,changes)
-  try{localStorage.setItem(optionsKey,JSON.stringify(options))}catch{}
+  writeSetting(optionsKey,JSON.stringify(options))
  }
- let runners=[],audio,enabled=localStorage.getItem('rh-sfx')!=='off'
+ let runners=[],audio,enabled=readSetting('rh-sfx')!=='off'
  const skip=$('#skipIntro')
  const decoded=new Map()
  let effectBus
@@ -127,7 +131,7 @@ function startRace(){
   remember({speed:playRate})
  }
  syncRate()
- let musicOn=localStorage.getItem('rh-ost')!=='off'
+ let musicOn=readSetting('rh-ost')!=='off'
  ost.volume=.34
  function syncMusic(){
   music.textContent=musicOn?'음악 끄기':'음악 켜기'
@@ -136,7 +140,7 @@ function startRace(){
  }
  music.onclick=()=>{
   musicOn=!musicOn
-  localStorage.setItem('rh-ost',musicOn?'on':'off')
+  writeSetting('rh-ost',musicOn?'on':'off')
   syncMusic()
  }
  syncMusic()
@@ -330,7 +334,7 @@ function startRace(){
  }
  $('#sound').onclick=()=>{
   enabled=!enabled
-  localStorage.setItem('rh-sfx',enabled?'on':'off')
+  writeSetting('rh-sfx',enabled?'on':'off')
   prepareAudio()
   syncSound()
   if(enabled)call(3,.16)
@@ -381,9 +385,14 @@ function startRace(){
   if(!n){title.focus();hint.textContent='프리셋 이름을 입력하세요.';return}
   if(!remove&&!runners.length)return
   if(saved.has(n)&&!confirm(n+(remove?' 프리셋을 삭제할까요?':' 프리셋을 덮어쓸까요?')))return
-  if(remove)saved.delete(n)
-  else saved.set(n,input.value)
-  localStorage.setItem(key,JSON.stringify([...saved]))
+  const next=new Map(saved)
+  if(remove)next.delete(n)
+  else next.set(n,input.value)
+  if(!writeSetting(key,JSON.stringify([...next]))){
+   hint.textContent='프리셋 변경을 저장할 수 없어요. 브라우저 저장 공간을 확인하세요.'
+   return
+  }
+  saved=next
   menus(remove?'':n)
   remember({preset:select.value,title:title.value})
   hint.textContent=remove?'삭제했습니다.':'저장했습니다.'
@@ -471,7 +480,7 @@ function startRace(){
    const order=[...runners].sort((a,b)=>b.progress-a.progress||(a.progress===1?a.end-b.end:0))
    const lead=order[0]
    scene.cameraLeader=since<0?cameraLeader(lead,elapsed):lead
-   if(!standings.hidden)for(const r of runners)updateReel(r,t)
+   if(!standings.hidden||since>=0)for(const r of runners)updateReel(r,t)
    playItems(t)
    const event=events.find(e=>t>=e.start&&t<e.start+4.4)
    if(event&&event!==previous){

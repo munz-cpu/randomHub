@@ -5,7 +5,8 @@ uniform float width;
 vec4 project(vec3 p){
  vec3 v=p-eye;
  float d=dot(v,forward);
- return vec4(dot(v,rightDir)*lens.x,dot(v,upDir)*lens.y,d*1.0005-.1,d);
+ // Keep the whole 200-lane field inside the far plane on aerial shots.
+ return vec4(dot(v,rightDir)*lens.x,dot(v,upDir)*lens.y,d*1.0001-.1,d);
 }`
 const chimpVertex=`
 layout(location=0) in vec3 pos;
@@ -174,7 +175,7 @@ void main(){
    col+=vec3(.56,.72,1.)*exp(-length(l*vec2(.38,.42)));
   }
  }
- if(nearD>500.)nearD=0.;
+ if(nearD==10000.)nearD=0.;
  color=vec4(mix(col,vec3(.48,.53,.68),min(.53,nearD*.003)),1.);
 }`
 
@@ -488,14 +489,14 @@ function createBroadcast(track){
    const tail=order[n-1].progress*course
    if(aerial){
     // Fit the full length and width of the field on screen.
-    const radius=Math.max(9,n*1.25,(x-tail+7)*h/w*1.55)
+    const radius=Math.max(9,n*1.95,(x-tail+7)*h/w*1.55)
     center[0]=(x+tail)/2
     center[2]=0
-    offsetCam=[-.12*radius,radius,.54*radius]
+    offsetCam=[0,radius,.22*radius]
     shot='FIELD'
    }else{
     center[0]=subject.progress*course+.65
-    center[2]=lane(subject)*.88
+    center[2]=lane(subject)
     center[1]=1.05
     offsetCam=[-6.5,4.1,3.6].map(v=>v*zoom)
     shot=slot%3===2?'MID PACK':'CHASE'
@@ -531,12 +532,12 @@ function createBroadcast(track){
    center[1]=section.height>1.5?1.68:.92
    if(section.height>1.5)offsetCam=[3,2.45,7.3]
   }
-  if(victim||locked||(close&&!bus))center[1]+=fallPose(subject,t)?.jump??courseMotion(subject,viewX,t)?.jump??0
   if(close&&!bus){
    const lift={panic:.21,parcel:.25,heart:.25,phone:.44,wifi:.48,skip:.64,evo:.72,
     sale:.4,peel:.36,office:.38,gas:.22,brain:.42}[event.id]??0
    center[1]=.54+.22*rise(subject)+lift
   }
+  if(victim||locked||(close&&!bus))center[1]+=fallPose(subject,t)?.jump??courseMotion(subject,viewX,t)?.jump??0
   if(victim&&event?.hits.some(hit=>hit.target===victim))center[1]+=.22
   let caption='',subtitle=''
   if(opening){
@@ -743,12 +744,23 @@ function createBroadcast(track){
    return
   }
   const boxes=[]
+  // On a crowded aerial shot, labels would cover the entire field.
+  const compactField=aerial&&h/n<12
+  if(compactField)for(const {r,u,v} of labels){
+   ctx.fillStyle=r===lead?'#ffda58':'#fff'
+   ctx.beginPath()
+   ctx.arc(u,v,r===lead?4:1.6,0,Math.PI*2)
+   ctx.fill()
+   ctx.strokeStyle='#0c1224'
+   ctx.lineWidth=1
+   ctx.stroke()
+  }
   // Give the featured runner first choice of space when several heads overlap.
   const featured=locked||victim||close||finish||pack&&!aerial
   const priority=featured?labels.find(label=>label.r===subject):null
   const tags=priority?[priority,...labels.filter(label=>label!==priority)]:labels
   for(const {r,u,v,fall} of tags){
-   if(groupShot&&r!==lead)continue
+   if((groupShot||compactField)&&r!==lead)continue
    if(opening&&intro>=15&&intro<24)continue
    const main=featured&&r===subject
    if(locked&&!main)continue
@@ -761,7 +773,7 @@ function createBroadcast(track){
    const minY=opening?h*.088+18:30
    const y=Math.max(minY,Math.min(h-46,v-15))
    const left=length/2+8
-   const tx=Math.min(w-left,Math.max(left,u))
+   const tx=Math.min(w-left,Math.max(left,compactField?u-left:u))
    if(!main&&boxes.some(b=>Math.abs(b.y-y)<25&&Math.abs(b.u-tx)<(b.length+length)/2))continue
    boxes.push({u:tx,y,length})
    ctx.fillStyle=first||main?'#ffda58':'#0c1224dd'

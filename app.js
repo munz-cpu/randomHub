@@ -15,7 +15,17 @@ const games=[
 ]
 
 const rand=n=>Math.floor(Math.random()*n)
-const favorites=new Set(JSON.parse(localStorage.getItem('rh-stars')||'[]'))
+function readSetting(key){
+ try{return localStorage.getItem(key)}catch{return null}
+}
+function readJSON(key){
+ try{return JSON.parse(readSetting(key))}catch{return null}
+}
+function writeSetting(key,value){
+ try{localStorage.setItem(key,value);return true}catch{return false}
+}
+const stars=readJSON('rh-stars')
+const favorites=new Set(Array.isArray(stars)?stars:[])
 let onlySaved=false
 function render(){
  const query=$('input').value.trim().replaceAll(' ','')
@@ -69,7 +79,7 @@ $('#grid').onclick=e=>{
  if(button.classList.contains('star')){
   if(favorites.has(id))favorites.delete(id)
   else favorites.add(id)
-  localStorage.setItem('rh-stars',JSON.stringify([...favorites]))
+  writeSetting('rh-stars',JSON.stringify([...favorites]))
   render()
   $(`.star[data-id="${id}"]`)?.focus({preventScroll:true})
  }
@@ -86,10 +96,10 @@ function theme(dark){
 }
 $('#theme').onclick=()=>{
  const dark=!document.body.classList.contains('dark')
- localStorage.setItem('rh-theme',String(dark))
+ writeSetting('rh-theme',String(dark))
  theme(dark)
 }
-theme(localStorage.getItem('rh-theme')==='true')
+theme(readSetting('rh-theme')==='true')
 if($('#grid')) setupHome()
 else {
  const id=new URLSearchParams(location.search).get('game')
