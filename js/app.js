@@ -9,9 +9,9 @@ const paths = {
 }
 const icon = key => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="${paths[key]}"/></svg>`
 const games=[
- {id:'race',name:'침팬지 대경주',desc:'결승선까지 달려서 순위를 정해보세요',bg:'linear-gradient(120deg,#fff1a1,#ffae51)',logo:'chimp.png'},
- {id:'brawl',name:'브롤스타즈 브롤러 뽑기',desc:'역할군을 고르고 브롤러를 뽑아보세요',bg:'#ffedbc',logo:'brawl.png'},
- {id:'lol',name:'롤 챔피언 뽑기',desc:'포지션을 고르고 챔피언을 뽑아보세요',bg:'#d9e6ff',logo:'lol.png'},
+ {id:'race',name:'침팬지 대경주',desc:'결승선까지 달려서 순위를 정해보세요',bg:'linear-gradient(120deg,#fff1a1,#ffae51)',logo:'assets/images/chimp.png'},
+ {id:'brawl',name:'브롤스타즈 브롤러 뽑기',desc:'역할군을 고르고 브롤러를 뽑아보세요',bg:'#ffedbc',logo:'assets/images/brawl.png'},
+ {id:'lol',name:'롤 챔피언 뽑기',desc:'포지션을 고르고 챔피언을 뽑아보세요',bg:'#d9e6ff',logo:'assets/images/lol.png'},
 ]
 
 const rand=n=>Math.floor(Math.random()*n)

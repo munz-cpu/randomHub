@@ -1,4 +1,5 @@
-const fs=require('fs'),z=require('zlib')
+const fs=require('fs'),z=require('zlib'),path=require('path')
+const root=path.resolve(__dirname,'..')
 function loadFBX(path){
 const b=fs.readFileSync(path)
 let p=27
@@ -30,7 +31,7 @@ for(let t;t=parse();)root.push(t)
 const obj=root.find(t=>t.key==='Objects').c,links=root.find(t=>t.key==='Connections').c.map(t=>t.a)
 return {obj,links}
 }
-const {obj,links}=loadFBX('chimp-rig/source/11_Bryan_Chimp.fbx')
+const {obj,links}=loadFBX(path.join(root,'source/chimp-rig/source/11_Bryan_Chimp.fbx'))
 const geo=obj.find(t=>t.key==='Geometry'),verts=geo.get('Vertices'),idx=geo.get('PolygonVertexIndex')
 const clusters=obj.filter(t=>t.a[2]==='Cluster')
 const name=t=>obj.find(k=>k.a[0]===links.find(l=>l[2]===t.a[0])?.[1])?.a[1]
@@ -62,7 +63,7 @@ idx.forEach((raw,i)=>{
 })
 // The six source meshes each have one basal ring at Z=0. Drop the entire
 // stem and normalize the remaining cap around the chimp's head joint.
-const pack=loadFBX('Free Low Poly Mushroom Pack/FBX/Low Poly Mushroom Pack.fbx')
+const pack=loadFBX(path.join(root,'source/Free Low Poly Mushroom Pack/FBX/Low Poly Mushroom Pack.fbx'))
 const caps=pack.obj.filter(t=>t.key==='Geometry')
 caps.forEach((cap,variant)=>{
  const v=cap.get('Vertices'),map=new Map(),rings=[]
@@ -190,7 +191,7 @@ for(const side of [-1,1]){
  }
 }
 const encode=arr=>Buffer.from(arr.buffer).toString('base64')
-const model={bones,texture:encode(fs.readFileSync("chimp-rig/textures/head_diff_000_a_uni.jpg")),vertices:encode(new Float32Array(data)),indices:encode(new Uint16Array(indices))}
+const model={bones,texture:encode(fs.readFileSync(path.join(root,'source/chimp-rig/textures/head_diff_000_a_uni.jpg'))),vertices:encode(new Float32Array(data)),indices:encode(new Uint16Array(indices))}
 model.capCount=caps.length
 // The base body, each hat and the brain are contiguous index ranges.
 model.ranges={}
@@ -202,6 +203,6 @@ for(let i=0;i<indices.length;i+=3){
  range[1]+=3
 }
 model.hats=hats
-fs.writeFileSync('chimp-model.js','const chimpModel='+JSON.stringify(model)+';\n')
+fs.writeFileSync(path.join(root,'js/chimp-model.js'),'const chimpModel='+JSON.stringify(model)+';\n')
 
 

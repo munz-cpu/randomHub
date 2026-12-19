@@ -6,7 +6,7 @@ const {runInNewContext}=require('node:vm')
 // Load the same classic scripts as play.html, with a controllable frame clock.
 const game={rand:()=>0,performance:{now:()=>0}}
 for(const file of ['race-items','race-events','terrain','race-clock','race']){
- runInNewContext(readFileSync(__dirname+'/../'+file+'.js','utf8'),game,{filename:file+'.js'})
+ runInNewContext(readFileSync(__dirname+'/../js/'+file+'.js','utf8'),game,{filename:file+'.js'})
 }
 
 test('automatic numbering never takes an explicitly entered name',()=>{
