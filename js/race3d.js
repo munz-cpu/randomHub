@@ -312,6 +312,34 @@ function drawTimeStop(ctx,w,h,event,t,rank){
  ctx.restore()
 }
 
+function drawMomCall(ctx,w,h,event,age){
+ const twist=age>=wrongMom.reveal,burst=age>=wrongMom.burst&&!twist
+ const size=Math.max(14,Math.min(29,w*.042,h*.066))
+ ctx.save()
+ ctx.textAlign='center'
+ ctx.lineJoin='round'
+ ctx.lineWidth=5
+ ctx.strokeStyle='#131322'
+ ctx.font='900 '+size+'px "Malgun Gothic",sans-serif'
+ const name=fitRaceName(ctx,event.actor.name,w*.4)
+ const lines=twist?['…어머. 우리 애는 옆 레인이네?',event.skill[1]]:
+  burst?['고개 들어. 넌 아직 더 달릴 수 있어!', '각성!']:
+  [momCall(name),'']
+ const y=h-Math.max(54,h*.15)
+ function line(text,at,color){
+  ctx.fillStyle=color
+  ctx.strokeText(text,w/2,at,w*.78)
+  ctx.fillText(text,w/2,at,w*.78)
+ }
+ line(lines[0],y-size,'white')
+ line(lines[1],y+4,twist?'#ffb7ce':'#ffe477')
+ if(twist){
+  ctx.font='800 '+Math.round(size*.68)+'px sans-serif'
+  line(event.skill[0],y-size*2.2,'#ffb7ce')
+ }
+ ctx.restore()
+}
+
 function fitRaceName(ctx,text,width){
  if(ctx.measureText(text).width<=width)return text
  const chars=Array.from(text)
@@ -563,10 +591,11 @@ function createBroadcast(track){
   const portrait=automatic&&scene?.portrait
   // At high speed an entire skill cutaway can last only a few frames.
   const cutaways=automatic&&!scene?.quick&&!opening&&!finish&&!portrait
-  const victim=cutaways&&scene?.reaction?.runner
+  const mistaken=event?.id==='wrongMom'
+  const victim=cutaways&&!mistaken&&scene?.reaction?.runner
   const bus=event?.id==='bus'&&event.stopX!=null
   const kickShot=bus&&event.kicker&&age>=busTiming.resume
-  const close=!victim&&event&&(clockEvent?automatic&&!portrait&&!finish:cutaways&&age<(bus||event.world?4.35:3.15))
+  const close=!victim&&event&&(clockEvent?automatic&&!portrait&&!finish:cutaways&&(mistaken||age<(bus||event.world?4.35:3.15)))
   // Hold a particular runner for the entire shot even as places change.
   const slot=scene?.fieldShot
   const pack=automatic&&!opening&&!finish&&!portrait&&!victim&&!event&&slot!=null&&n>1
@@ -683,6 +712,13 @@ function createBroadcast(track){
    offsetCam=(event.miracle||event.id==='spotlight'?[3,.7,3.1]:event.id==='rex'?[6,2.4,6]:[3.8,3.1,8]).map(v=>v*zoom)
    center[1]=['float','ufo'].includes(event.id)?2:.9
    shot=event.miracle?'COMEBACK':'SPECIAL'
+   if(mistaken){
+    const burst=age>=wrongMom.burst&&age<wrongMom.reveal
+    center[0]+=burst?0:.38
+    center[1]=burst ? .68 : .91
+    center[2]-=burst?0:.75
+    offsetCam=(burst?[2.55,.1,1.35]:[1.2,.5,5.6]).map(v=>v*zoom)
+   }
   }
   if(close&&clockEvent)center[1]=.88
   if(close&&!bus&&!clockEvent&&!event.world){
@@ -690,7 +726,7 @@ function createBroadcast(track){
     sale:.4,peel:.36,office:.38,gas:.22,brain:.42}[event.id]??0
    center[1]=.54+.22*rise(subject)+lift
   }
-  if(victim||locked||(close&&!bus))center[1]+=fallPose(subject,t)?.jump??courseMotion(subject,viewX,t)?.jump??0
+  if(victim||locked||(close&&!bus&&!mistaken))center[1]+=fallPose(subject,t)?.jump??courseMotion(subject,viewX,t)?.jump??0
   if(victim&&event?.hits.some(hit=>hit.target===victim))center[1]+=.22
   let caption='',subtitle=''
   if(opening){
@@ -832,6 +868,10 @@ function createBroadcast(track){
    if(id==='stone'&&event.victims.has(r)){
     const scale=1-.8*eased((age-1.8)/.24)*(1-eased((age-2.85)/.7))
     for(let j=base;j<base+jointCount*12;j+=12)for(let k=4;k<8;k++)palette[j+k]*=scale
+   }
+   if(mistaken&&star&&!fall&&age>=wrongMom.reveal){
+    const pause=age-wrongMom.reveal
+    faceRunner(palette,base,-.8*eased(pause/.2)*(1-eased((pause-.55)/.32)))
    }
    if(actor?.yaw)faceRunner(palette,base,actor.yaw)
    if(jump)for(let j=base+7;j<base+jointCount*12;j+=12)palette[j]+=jump
@@ -1040,6 +1080,7 @@ function createBroadcast(track){
     dot(entrance,rightDir),dot(entrance,upDir),dot(entrance,forward),lens)
   }
   if(clockEvent)drawTimeStop(ctx,w,h,event,t,scene?.concealed?null:order.indexOf(event.actor)+1)
+  else if(mistaken&&!scene?.quick&&(!locked||event.actor===selected))drawMomCall(ctx,w,h,event,age)
   else if(!scene?.quick&&!victim&&event&&(!locked||event.actor===selected))drawSkill(ctx,w,h,event,age,close)
  }
  return draw

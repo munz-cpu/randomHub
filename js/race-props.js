@@ -254,6 +254,22 @@ function drawSpectacle(draw,e,a,lane,focus,n){
   case 'stone':
    draw('rock',[x+(a-2)*5,1.58,z],-spin,3.8,0)
    break
+  case 'wrongMom':{
+   if(a>=wrongMom.burst&&a<wrongMom.reveal){
+    for(let i=0;i<3;i++)draw('jet',[x-.7-i*.49,.48+.08*Math.sin(spin+i),z],0,1.3,0)
+    break
+   }
+   // She looks away when she spots her own kid.
+   const turn=Math.max(0,Math.min(1,(a-wrongMom.reveal)/.45))
+   const yaw=1.25-1.65*turn
+   const y=.96+.05*Math.sin(spin)
+   draw('parcel',[x+.8,.45,z-1.8],0,2.5,0)
+   draw('wild',[x+.8,y,z-1.8],0,1.34,yaw)
+   const headX=x+.8+.54*Math.cos(yaw),headZ=z-1.8+.54*Math.sin(yaw)
+   for(const side of [-1,1])draw('heart',[headX+side*.13,y+1.48,headZ],side*.9,.52,0)
+   if(a<wrongMom.burst)draw('heart',[headX,y+2,headZ],0,.9+.14*Math.sin(spin),0)
+   break
+  }
   case 'mom':
    draw('parcel',[x+2,.45,z-2],0,2.5,0)
    draw('wild',[x+2,1.1+.24*Math.sin(spin),z-2],0,1.45,1.57)

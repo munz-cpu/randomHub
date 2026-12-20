@@ -176,7 +176,7 @@ function startRace(){
   syncMusic()
  }
  syncMusic()
- const standings=$('#standings'),list=$('#rankList'),toggle=$('#rankToggle')
+ const standings=$('#standings'),list=$('#rankList'),toggle=$('#rankToggle'),leaders=$('#leaders')
  function syncRanks(concealed){
   standings.hidden=concealed||options.hideRanks===true
   toggle.disabled=concealed
@@ -501,6 +501,7 @@ function startRace(){
   let previous=null,pass=null
   board.replaceChildren()
   let lastCount=0,lastLead=null,finished=0,lastHud=-Infinity
+  let fadeStart=null
   prepareAudio()
   duck=1
   call(5,.21)
@@ -551,9 +552,22 @@ function startRace(){
    }
    const order=[...runners].sort((a,b)=>b.progress-a.progress||(a.progress===1?a.end-b.end:0))
    const lead=order[0]
-   scene.concealed=raceSeconds-elapsed<=15&&order.at(-1).progress<1
+   const untilHide=raceSeconds-elapsed-15
+   scene.concealed=untilHide<=0&&order.at(-1).progress<1
+   // Finish fading at the cutoff, so no standings leak into the final 15 seconds.
+   if(untilHide>0&&untilHide<=.75*playRate&&fadeStart===null)fadeStart=untilHide
+   if(fadeStart!==null&&untilHide>0&&!reducedMotion.matches){
+    const u=Math.min(1,untilHide/fadeStart)
+    standings.style.opacity=leaders.style.opacity=String(u*u*(3-2*u))
+   }
    const changed=scene.concealed!==toggle.disabled
-   if(changed)syncRanks(scene.concealed)
+   if(changed){
+    syncRanks(scene.concealed)
+    standings.style.opacity=leaders.style.opacity=''
+    if(!scene.concealed&&!reducedMotion.matches){
+     for(const el of [standings,leaders])if(!el.hidden)el.animate([{opacity:0},{opacity:1}],{duration:400,easing:'ease-out'})
+    }
+   }
    scene.cameraLeader=since<0?cameraLeader(lead,elapsed):lead
    const fraction=elapsed/raceSeconds
    Object.assign(scene,scenery(fraction))
@@ -563,8 +577,25 @@ function startRace(){
    scene.quick=raceSeconds/playRate<60
    if(!standings.hidden||since>=0)for(const r of runners)updateReel(r,t)
    playItems(t)
-   const event=events.find(e=>t>=e.start&&t<e.start+4.4)
-   if(event?.world){
+   const event=events.find(e=>t>=e.start&&t<e.start+eventDuration(e))
+   if(event?.id==='wrongMom'){
+    const age=t-event.start
+    const beat=age<wrongMom.burst?0:age<wrongMom.reveal?1:2
+    if(event.beat!==beat){
+     event.beat=beat
+     if(beat===0){
+      effectNote(392,392,0,.8)
+      effectNote(587,587,.2,.9)
+     }else if(beat===1){
+      effectNote(165,1320,0,.65,'triangle')
+      call(3,.17)
+     }else{
+      stopVoice()
+      effectNote(490,260,0,.21,'triangle')
+      effectNote(285,92,.19,.49,'triangle')
+     }
+    }
+   }else if(event?.world){
     if(event!==previous){
      const low=['stone','rex','truck'].includes(event.id)
      effectNote(low?170:380,low?38:1040,0,.7,low?'sawtooth':'triangle')
@@ -625,7 +656,7 @@ function startRace(){
    draw(order,t,event,scene)
    if(changed||now-lastHud>=100||previous!==event||(!finished&&lead.progress===1)){
     lastHud=now
-    $('#leaders').textContent=scene.concealed?'':order.slice(0,3).map((r,i)=>(i+1)+'위 '+r.name).join('    /    ')
+    leaders.textContent=scene.concealed?'':order.slice(0,3).map((r,i)=>(i+1)+'위 '+r.name).join('    /    ')
     $('#phase').textContent=scene.mono?'PHOTO':event?.id==='timeStop'?'TIME STOP':event?.miracle?'역전 찬스':event?.world?'특별 이벤트':event?'SKILL':scene.sprint?'FINAL':['경기장','도심','사막','정글','용암 지대','야간 도시'][scene.blend>.5?scene.nextZone:scene.zone]
    }
    previous=event

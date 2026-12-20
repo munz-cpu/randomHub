@@ -228,6 +228,21 @@ test('a passing runner in the rear gets priority over a stationary ranking',()=>
  assert.ok(order.indexOf(game.chaseSubject(order,{index:1,end:.1}))<7)
 })
 
+test('mistaken cheering addresses the runner and reserves the full punchline',()=>{
+ assert.equal(game.momCall('망고 #2'),'망고야… 엄마다.')
+ assert.equal(game.momCall('수빈'),'수빈아… 엄마다.')
+ const rs=[{meters:200},{meters:190}]
+ const e=game.startSpectacle({id:'wrongMom',miracle:true},rs,143)
+ assert.equal(e.actor,rs[1])
+ assert.equal(game.eventSpeed(e,rs[0],146),0)
+ assert.ok(game.eventSpeed(e,e.actor,146)>10)
+ assert.ok(game.eventSpeed(e,e.actor,147.4)<0)
+ assert.ok(game.eventSpeed(e,e.actor,148)>0)
+ assert.equal(game.eventDuration(e),6.9)
+ const shots=game.fieldShots([e],[],224)
+ assert.ok(shots.every(s=>s.end<=143||s.start>=149.9))
+})
+
 test('miracles pick the bottom field and traits change actual movement',()=>{
  const rs=Array.from({length:10},(_,i)=>({lane:i+1,meters:100-i}))
  for(const id of ['mom','memory','fury','feast']){

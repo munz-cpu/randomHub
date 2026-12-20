@@ -92,7 +92,7 @@ function fieldShots(events,shots,finish,seconds=defaultRaceSeconds,rate=1){
  if(duration<22)return []
  const at=s=>finish*racePace(s/duration)/racePace(1)
  const last=at(duration-Math.min(14,duration*.14))
- const busy=shots.concat(events.map(e=>({start:e.start,end:e.start+4.4})))
+ const busy=shots.concat(events.map(e=>({start:e.start,end:e.start+eventDuration(e)})))
   .sort((a,b)=>a.start-b.start)
  const windows=[]
  let free=at(Math.min(8,duration*.17))
@@ -150,6 +150,16 @@ function tryTimeStop(runners,now){
   thaw:Math.round((freeze+timeStop.seconds)*stepHz)/stepHz,hits:[],position:order.indexOf(actor)+1}
 }
 const traits=['초반충','대기만성','다혈질','유리몸','관종','평화주의자','복수귀','상남자']
+const wrongMom={burst:1.9,reveal:4.15,duration:6.9}
+function eventDuration(e){
+ return e.id==='wrongMom'?wrongMom.duration:4.4
+}
+function momCall(name){
+ const who=name.replace(/\s+#\d+$/,'').trim()||name
+ const last=who.charCodeAt(who.length-1)-0xac00
+ const suffix=last<0||last>=11172?'':last%28?'아':'야'
+ return who+suffix+'… 엄마다.'
+}
 const spectacles={
  rex:['공룡 출현','꼴찌는 점심 메뉴입니다'],
  truck:['바나나 트럭 전복','도로 위에 과일이 쏟아졌다!'],
@@ -160,6 +170,7 @@ const spectacles={
  stone:['거대 바위','납작해져도 다시 달린다'],
  feud:['갑자기 의견 불일치','야, 네가 먼저 밀었잖아!'],
  mom:['엄마가 보고 있다','아들아, 카메라 보고 웃어!'],
+ wrongMom:['모성애 오배송','죄송해요. 마저 각성하세요.'],
  memory:['전생의 기억','나, 국가대표였잖아?'],
  fury:['분노 5단계','더 이상 참지 않겠다'],
  feast:['마지막 바나나','비상식량 전량 투입'],
@@ -174,7 +185,8 @@ function raceSchedule(n,allowStop){
  const events=major.includes('timeStop')?
   [{id:'timeStop',at:965},...major.filter(id=>id!=='timeStop').map((id,i)=>({id,at:i?1120:810}))].sort((a,b)=>a.at-b.at):
   major.map((id,i)=>({id,at:810+i*(count===2?310:155)}))
- if(n>1&&Math.random()<.43)events.push({id:['mom','memory','fury','feast'][rand(4)],at:1430,miracle:true})
+ const miracles=['mom','memory','fury','feast','wrongMom']
+ if(n>1&&Math.random()<.43)events.push({id:miracles[rand(miracles.length)],at:1430,miracle:true})
  return events
 }
 function startSpectacle(entry,runners,start){
@@ -210,6 +222,10 @@ function eventSpeed(e,r,now){
   if(r!==e.actor||a<.5)return 0
   switch(e.id){
    case 'mom':return 6+Math.min(5,a*1.5)
+   case 'wrongMom':
+    if(a<wrongMom.burst)return -1
+    if(a<wrongMom.reveal)return 14
+    return a<wrongMom.reveal+.55?-4:3
    case 'memory':return 8
    case 'fury':return 3*Math.min(5,Math.ceil(a))
    case 'feast':return a<1.5?1:12
@@ -295,7 +311,7 @@ function planRace(runners,allowStop=Math.random()<.65){
     next=times[++used]
    }
   }
-  if(active&&now>=active.start+4.4)active=null
+  if(active&&now>=active.start+eventDuration(active))active=null
   if(schedule[0]?.at===step){
    const entry=schedule.shift()
    active=startSpectacle(entry,runners,now)
