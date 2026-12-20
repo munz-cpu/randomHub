@@ -8,7 +8,7 @@ RandomHub는 여러 랜덤 뽑기와 순위 게임을 한 곳에서 찾아 실�
 
 ### 사용자 흐름과 공통 UI
 
-- 현재 게임은 침팬지 대경주(`race`), 브롤스타즈(`brawl`), 롤(`lol`)이다. 카드는 `play.html?game=<id>`로 이동한다. 팝업으로 바꾸지 않는다. 제거한 숫자·카드·동전·제비·주사위·돌림판 게임을 임의로 복원하지 않는다. 캐릭터 뽑기의 회전 연출은 유지한다.
+- 현재 게임은 침팬지 무인도(`island`), 침팬지 대경주(`race`), 브롤스타즈(`brawl`), 롤(`lol`)이다. 카드는 `play.html?game=<id>`로 이동한다. 팝업으로 바꾸지 않는다. 제거한 숫자·카드·동전·제비·주사위·돌림판 게임을 임의로 복원하지 않는다. 캐릭터 뽑기의 회전 연출은 유지한다.
 - 메인 검색, 즐겨찾기, 랜덤 게임 이동, 홈 이동, 사용자 제공 로고를 유지한다. 다크모드는 저채도 검정 `#121314`와 주황 강조색을 쓴다. 로고의 Hub는 둥근 주황 배경에 검은 글자이며 테마를 바꿔도 위치가 흔들리지 않아야 한다.
 
 - `index.html`에서 `js/app.js`의 `games` 목록을 카드로 표시한다. 검색은 공백을 무시하고 즐겨찾기 필터와 함께 동작한다. 즐겨찾기 버튼은 카드 이동과 독립적으로 동작하며 목록을 다시 그려도 키보드 포커스를 유지한다. 결과가 없을 때는 안내 문구를 표시한다.
@@ -29,6 +29,8 @@ RandomHub는 여러 랜덤 뽑기와 순위 게임을 한 곳에서 찾아 실�
 | `source/`, `tools/`, `tests/` | 제작 원본, 데이터 생성 도구, 회귀 테스트 |
 
 ### 설정과 데이터 호환성
+
+- 침팬지 대경주와 무인도는 같은 브라우저와 사이트에서 명단 프리셋을 공유합니다. 한 게임에서 저장하거나 삭제하면 다른 게임에도 반영됩니다. 무인도 인원 제한을 벗어난 명단은 불러온 뒤 2~24마리로 조정하고 새 이름으로 저장하면 원본을 유지할 수 있습니다. 공통 UI는 `play.html`의 `presetUI`, 저장과 동기화는 `js/presets.js`의 `bindRosterPresets`가 담당한다. 기존 `rh-presets-v1` 형식을 유지하고 마지막 입력과 게임별 설정은 분리한다.
 
 - 공통 설정은 `js/app.js`의 `readSetting`, `readJSON`, `writeSetting`으로 처리한다. `rh-stars`는 즐겨찾는 게임 ID 목록, `rh-theme`은 다크모드 여부다. 기존 게임 ID는 저장값과 외부 링크에 쓰이므로 변경 시 호환 경로를 마련한다.
 - 게임별 설정은 다른 게임과 키가 겹치지 않게 관리한다. 저장 형식을 변경할 때 기존 값을 이관하고 수정한 필드만 병합한다. 저장소 접근 실패나 잘못된 JSON이 있어도 기본값으로 시작할 수 있어야 한다. 사용자 입력은 텍스트로 표시한다.
@@ -149,7 +151,17 @@ RandomHub는 여러 랜덤 뽑기와 순위 게임을 한 곳에서 찾아 실�
 - `source/chimp-rig/`, `source/Free Low Poly Mushroom Pack/` 등 모델 원본이나 변환기를 바꾸면 `node tools/build-race.cjs`로 `js/chimp-model.js`를 생성한다.
 - `source/audio/`의 짧은 효과음이나 매핑을 바꾸면 `node tools/build-clips.cjs`로 `js/race-clips.js`를 생성한다. 현재 호출 번호 1~10은 침팬지, 11은 `time stop.mp3`, 12는 `countdown.mp3`다. 기존 번호를 밀지 않는다. 시작음은 `countdownCues`로 3·2·1과 출발에 맞추고 오프닝 스킵 시 출발음만 재생한다.
 
-## 5. 변경 이력
+## 5. 침팬지 무인도 · island
+
+- play.html?game=island에서 startIsland()를 실행한다. js/island.js는 명단·생존 판정·관전과 일지, js/island3d.js는 섬과 사건 연출, css/island.css는 전용 화면을 담당한다. 로고는 assets/images/island.svg다.
+- raceNames 형식을 공유하되 2~24마리만 허용한다. 마지막 시작 명단은 rh-island-roster-v1에 저장한다. createIslandGame은 현재 상태만 초기화한다. stepIsland는 초당 30회 이동·체력 소모·접촉·섭취를 처리한다. 미래 사건과 순위를 미리 정하지 않는다. 배속·다음 사건·결과 보기도 같은 단계를 실행한다.
+- sceneProgram, chimpBuffers, createProps와 침팬지 보행·모자를 경주와 공유한다. 공통 렌더링 변경 시 두 게임을 확인한다. WebGL 2가 없으면 문자 중계를 유지한다.
+
+- 진행 중 생존자 전원을 한 화면에 표시하고 고유 번호·색을 이름표, 발밑 원과 명단에 연결한다. 바닥 먹이와 보유 먹이는 단일 소유를 유지한다. 가까운 침팬지가 먼저 줍고 섭취 전 약탈할 수 있다. 먹을 때만 체력을 회복한다. 체력이 0이 되면 먹이를 떨어뜨리고 탈락하며 한 마리가 남으면 종료한다. 렌더링은 현재 상태를 읽고 손목 위치에 먹이를 표시한다.
+
+- 오른쪽 명단에 현재 체력과 최대치 100을 표시합니다. 체력바는 45 이하에서 주황색, 20 이하에서 빨간색으로 바뀝니다. 체력 0 판정과 동시에 시뮬레이션에서 제외하되 화면에는 2.35초간 비틀거림·착지·기절 동작을 남긴다. 마지막 탈락 연출 후 순위를 표시한다. 모션 감소와 결과 보기에서는 즉시 전환한다.
+
+## 6. 변경 이력
 
 새 항목을 표 아래에 추가한다. 같은 날짜에도 작업별로 행을 나눈다.
 
@@ -159,3 +171,10 @@ RandomHub는 여러 랜덤 뽑기와 순위 게임을 한 곳에서 찾아 실�
 | 2026-12-20 | 침팬지 대경주 | `js/race.js`, `AGENTS.md` | 결승 직전에 순위표가 갑자기 사라지지 않도록 선두 명단과 함께 서서히 숨기고 완주 후 복원한다. | Chrome 모의 시계로 투명도·숨김·복원 확인, Node 테스트 20개 통과 |
 | 2026-12-20 | 침팬지 대경주 | `js/race-events.js`, `js/race.js`, `js/race-props.js`, `js/race3d.js`, `tests/race.test.cjs`, `AGENTS.md` | 하위권 주자를 잘못 응원하는 ‘모성애 오배송’에 이름별 대사, 가속과 반전, 전용 카메라·소품·효과음을 추가했다. | Chrome에서 네 장면 확인, Node 테스트 21개 통과 |
 | 2026-12-20 | 침팬지 대경주 | `tools/build-clips.cjs`, `js/race-clips.js`, `js/race.js`, `tests/race.test.cjs`, `AGENTS.md` | 사용자 제공 카운트다운을 출발 시계에 맞춰 재생하고 스킵 시 남은 신호를 취소한다. | Chrome에서 원본 디코딩과 일반·2배속·스킵 재생 지점 확인, 번들 검증 테스트 추가 |
+| 2026-12-20 | 침팬지 무인도 | `js/app.js`, `play.html`, `js/island.js`, `js/island3d.js`, `js/race3d.js`, `js/race-props.js`, `css/island.css`, `assets/images/island.svg`, `tests/island.test.cjs`, `README.md`, `AGENTS.md` | 기존 침팬지 모델로 먹이와 복수 사건, 하루 한 마리 탈락, 생존 일지와 순위를 갖춘 3D 뽑기를 추가했다. | Node 25개 통과. Chrome file 실행으로 메인 로고, 밝은 데스크톱·어두운 모바일 화면, 6·24마리 결과와 경주 시작 확인. 실제 모바일 기기는 없어 화면 크기를 모의했다. |
+| 2026-12-20 | 공통 명단 프리셋 | `play.html`, `js/presets.js`, `js/race.js`, `js/island.js`, `css/island.css`, `tests/presets.test.cjs`, `tests/race.test.cjs`, `tests/island.test.cjs`, `README.md`, `AGENTS.md` | 기존 명단을 양쪽 게임에서 재사용하도록 저장·선택·삭제와 탭 간 목록 갱신을 공통화했다. | Chrome file 실행에서 경주 25마리 불러오기와 무인도 제한 안내, 3마리 별도 저장, 경주 복원·삭제 및 모바일 너비 확인. |
+| 2026-12-20 | 프리셋 표기 | js/presets.js, play.html, tests/presets.test.cjs, AGENTS.md | 두 게임의 기본 문구를 프리셋으로 줄이고 안내 및 접근성 문구에서 공유를 뺐다. | Chrome에서 두 게임 기본 표기 확인, Node 테스트 26개 통과 |
+| 2026-12-20 | 무인도 화면 | js/island.js, js/island3d.js, css/island.css, tests/island.test.cjs, README.md, AGENTS.md | 잦은 카메라 전환과 중복 안내를 줄이고 사건별 체력 변화와 탈락 순위를 표시했다. 프리셋은 접어서 제공한다. | Chrome의 모바일 모의 화면과 데스크톱에서 대기·먹이·탈락 화면 및 최종 순위 확인. 실기기 미확인. |
+| 2026-12-20 | 무인도 단체 이동과 먹이 | js/island.js, js/island3d.js, css/island.css, tests/island.test.cjs, README.md, AGENTS.md | 사건 당사자만 보이던 화면을 전원 이동으로 바꾸고 손목 기반 먹이 획득·나눔·약탈과 추격, 개인 번호·색, 체력 변화 표시를 연결했다. | Chrome 모의 시계로 6·24마리, 획득·나눔·약탈·추격, 모바일 너비 및 결과 확인. 실기기는 미확인. Node 28개 통과 |
+| 2026-12-20 | 무인도 실시간 생존 | js/island.js, js/island3d.js, css/island.css, tests/island.test.cjs, README.md, AGENTS.md | 사전 사건·순위 계산을 없애고 섬 곳곳의 먹이 탐색, 획득, 약탈, 섭취, 체력 소진과 탈락을 실시간 처리한다. | 먹이 위치에 따른 승자 변경 및 40판 완주 확인. Chrome 모의 시계에서 모바일 너비·6/24마리·일시정지·결과 확인, 실제 모바일 기기 미확인. Node 28개와 문법 검사 통과 |
+| 2026-12-20 | 무인도 체력과 탈락 | js/island.js, js/island3d.js, css/island.css, tests/island.test.cjs, README.md, AGENTS.md | 체력과 위험 구간을 막대와 숫자로 표시하고 탈락 즉시 사라지던 침팬지에 쓰러짐·모래 먼지·기절 연출을 적용했다. | Chrome 모의 시계로 데스크톱·모바일 너비, 2·6마리 탈락과 일시정지, 24마리 결과 스킵 확인. 실제 모바일 기기는 미확인. Node 30개 통과 |

@@ -461,12 +461,7 @@ function leaderPan(){
  }
 }
 
-function createBroadcast(track){
- const standings=document.getElementById('standings')
- const canvas=track.querySelector('canvas'),hud=track.querySelector('.overlay'),ctx=hud.getContext('2d')
- const gl=canvas.getContext('webgl2',{alpha:false,antialias:true})
- if(!gl)throw Error('WebGL 2')
- function program(v,f){
+function sceneProgram(gl,v,f){
   const p=gl.createProgram()
   for(const [type,src] of [[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){
    const s=gl.createShader(type)
@@ -479,20 +474,7 @@ function createBroadcast(track){
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p))
   return p
  }
- const ground=program(`out vec2 screen;
- void main(){
-  screen=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);
-  gl_Position=vec4(screen,0.,1.);
- }`,stadiumFragment)
- const shadow=program(`
- layout(location=4) in vec4 runner;
- out vec2 point;
- void main(){
-  point=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);
-  gl_Position=project(vec3(runner.x+point.x*.85,.008,runner.y+point.y*.39));
- }`,`in vec2 point;out vec4 color;
- void main(){color=vec4(.07,.015,.025,.68*(1.-smoothstep(.16,1.,length(point))));}`)
- const props=createProps(gl,program)
+function chimpBuffers(gl,program,redraw){
  const rig=program(chimpVertex,chimpFragment)
  gl.useProgram(rig)
  gl.uniform1i(gl.getUniformLocation(rig,'joints'),1)
@@ -536,6 +518,29 @@ function createBroadcast(track){
   redraw()
  }
  img.src='data:image/jpeg;base64,'+chimpModel.texture
+ return {rig,palette,mesh,instances,rows}
+}
+function createBroadcast(track){
+ const standings=document.getElementById('standings')
+ const canvas=track.querySelector('canvas'),hud=track.querySelector('.overlay'),ctx=hud.getContext('2d')
+ const gl=canvas.getContext('webgl2',{alpha:false,antialias:true})
+ if(!gl)throw Error('WebGL 2')
+ const program=(v,f)=>sceneProgram(gl,v,f)
+ const ground=program(`out vec2 screen;
+ void main(){
+  screen=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);
+  gl_Position=vec4(screen,0.,1.);
+ }`,stadiumFragment)
+ const shadow=program(`
+ layout(location=4) in vec4 runner;
+ out vec2 point;
+ void main(){
+  point=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);
+  gl_Position=project(vec3(runner.x+point.x*.85,.008,runner.y+point.y*.39));
+ }`,`in vec2 point;out vec4 color;
+ void main(){color=vec4(.07,.015,.025,.68*(1.-smoothstep(.16,1.,length(point))));}`)
+ const props=createProps(gl,program)
+ const {rig,palette,mesh,instances,rows}=chimpBuffers(gl,program,()=>redraw())
  const norm=a=>a.map(v=>v/Math.hypot(...a))
  const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0)
  const minus=(a,b)=>a.map((v,i)=>v-b[i])

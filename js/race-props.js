@@ -1,5 +1,5 @@
 // Static low-poly props share a vertex buffer and the track's depth buffer.
-function createProps(gl,program){
+function createProps(gl,program,custom){
  const shader=program(`
  layout(location=0) in vec3 point;
  layout(location=1) in vec3 paint;
@@ -51,6 +51,8 @@ function createProps(gl,program){
    return [x+w*Math.cos(a)*Math.cos(b),y+h*Math.sin(b),z+d*Math.sin(a)*Math.cos(b)]
   },color)
  }
+ if(custom)custom(model,box,ball,surface,tri)
+ else {
  model('panic',()=>{
   ball(0,-.105,0,.227,.093,.205,0x87421b)
   ball(.012,.005,0,.174,.092,.16,0xa65422)
@@ -150,6 +152,7 @@ function createProps(gl,program){
  spectacleModels(model,box,ball)
  itemModels(model,box,ball)
  terrainModels(model,box,ball,surface)
+ }
  const vao=gl.createVertexArray()
  gl.bindVertexArray(vao)
  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
@@ -164,6 +167,7 @@ function createProps(gl,program){
   gl.uniform2f(spin,rotation,yaw)
   gl.drawArrays(gl.TRIANGLES,...ranges[id])
  }
+ if(custom)return {shader,vao,draw}
  renderItemAtlas(gl,shader,vao,draw)
  return (use,event,age,anchors,lane,section,x,focus,n,t,order)=>{
   use(shader)

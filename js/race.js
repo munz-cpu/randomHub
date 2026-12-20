@@ -51,10 +51,6 @@ function startRace(){
  $('.play').className='race'
  $('.game').replaceWith($('#raceUI').content.cloneNode(true))
  const track=$('#track'),input=$('#setup textarea'),go=$('#go'),board=$('#podium'),hint=$('#hint')
- const select=$('.saves select'),title=$('.saves input'),key='rh-presets-v1'
- const presets=readJSON(key)
- let saved=new Map(Array.isArray(presets)?presets.filter(p=>
-  Array.isArray(p)&&typeof p[0]==='string'&&typeof p[1]==='string'):[])
  const optionsKey='rh-race-options-v1'
  const stored=readJSON(optionsKey)
  const options=stored&&typeof stored==='object'&&!Array.isArray(stored)?stored:{}
@@ -430,42 +426,14 @@ function startRace(){
   syncDuration()
   screenGo.textContent=go.textContent='경주 시작'
  }
- function menus(name=''){
-  select.replaceChildren(new Option('프리셋 선택',''))
-  for(const n of saved.keys())select.add(new Option(n,n))
-  select.value=title.value=name
-  $('#remove').disabled=!name
- }
+ const selection=bindRosterPresets({
+  input,hint,validate:raceNames,options,remember,
+  load(){reset();rememberSetup()}
+ })
  function rememberSetup(){
-  if(runners.length)remember({roster:input.value,preset:select.value,title:title.value})
+  if(runners.length)remember({roster:input.value,...selection()})
  }
- function storePreset(remove){
-  const n=remove?select.value:title.value.trim()
-  if(!n){title.focus();hint.textContent='프리셋 이름을 입력하세요.';return}
-  if(!remove&&!runners.length)return
-  if(saved.has(n)&&!confirm(n+(remove?' 프리셋을 삭제할까요?':' 프리셋을 덮어쓸까요?')))return
-  const next=new Map(saved)
-  if(remove)next.delete(n)
-  else next.set(n,input.value)
-  if(!writeSetting(key,JSON.stringify([...next]))){
-   hint.textContent='프리셋 변경을 저장할 수 없어요. 브라우저 저장 공간을 확인하세요.'
-   return
-  }
-  saved=next
-  menus(remove?'':n)
-  remember({preset:select.value,title:title.value})
-  hint.textContent=remove?'삭제했습니다.':'저장했습니다.'
- }
- select.onchange=()=>{
-  if(select.value)input.value=saved.get(select.value)
-  menus(select.value);reset();rememberSetup()
- }
- $('#save').onclick=()=>storePreset(false)
- $('#remove').onclick=()=>storePreset(true)
  input.oninput=()=>{reset();rememberSetup()}
- title.oninput=()=>remember({title:title.value})
- menus(saved.has(options.preset)?options.preset:'')
- if(typeof options.title==='string')title.value=options.title
  if(typeof options.roster==='string'){
   try{if(raceNames(options.roster).length)input.value=options.roster}catch{}
  }

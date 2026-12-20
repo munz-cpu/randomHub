@@ -5,7 +5,7 @@ const {runInNewContext}=require('node:vm')
 
 // Load the same classic scripts as play.html, with a controllable frame clock.
 const game={rand:()=>0,performance:{now:()=>0}}
-for(const file of ['race-items','race-events','terrain','race-clock','race']){
+for(const file of ['race-items','race-events','terrain','race-clock','presets','race']){
  runInNewContext(readFileSync(__dirname+'/../js/'+file+'.js','utf8'),game,{filename:file+'.js'})
 }
 

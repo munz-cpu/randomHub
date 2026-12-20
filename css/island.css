@@ -1,0 +1,74 @@
+.play:has(.islandGame){max-width:1120px;margin-top:24px}
+.islandGame h1{margin:0 0 20px;letter-spacing:-.06em}
+.isLayout{display:grid;grid-template-columns:minmax(0,1fr) 282px;gap:18px}
+.islandGame [hidden]{display:none}
+.isView{position:relative;overflow:hidden;border-radius:22px 22px 0 0;height:clamp(320px,42vw,485px);background:#128784;color:white}
+.isView canvas{display:block;width:100%;height:100%}
+.isStatus,.isTags div{position:absolute;background:#072b32ec;border-radius:20px;padding:7px 13px;font-weight:bold}
+.isDay{font-size:15px}
+.isStatus{top:14px;left:14px;display:flex;gap:12px;align-items:center;font-size:14px}
+.isCount:not(:empty){border-left:1px solid #ffffff55;padding-left:12px;font-size:13px}
+.isTags div{transform:translate(-50%,-100%);font-size:13px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:30%;padding:5px 10px}
+.isCaption{min-height:118px;background:#092e34;color:white;padding:20px 24px;border-radius:0 0 22px 22px;overflow-wrap:anywhere}
+.isCaption strong{font-size:21px;color:#8ff3c5;line-height:1.4}
+.islandGame[data-phase=out] .isCaption strong{color:#ffb293}
+.islandGame[data-phase=win] .isCaption strong{color:#ffd575}
+.islandGame[data-phase=setup] .isCaption strong{color:white}
+.islandGame[data-phase=setup] .isView{height:clamp(210px,33vw,400px)}
+.islandGame[data-phase=setup] .isCaption{min-height:0}
+.islandGame .isCaption p{color:#e0edec;word-break:keep-all}
+
+.islandGame p{line-height:1.6;margin:7px 0 0}
+.islandGame aside{background:var(--panel);padding:20px;border:1px solid var(--line);border-radius:22px;min-width:0;align-self:start}
+.islandGame label,.islandGame h2{display:block;font-size:19px;padding:0;border:none;color:inherit;margin:0 0 14px;font-weight:bold}
+.islandGame textarea{width:100%;resize:vertical;line-height:1.65;color:inherit;font-size:16px}
+.islandGame aside p{color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+.islandGame button{justify-content:center;background:var(--panel);border:1px solid var(--line);padding:12px 9px;border-radius:13px;font-weight:bold;margin-top:12px}
+.islandGame aside button{width:100%}
+.islandGame .saves{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px}
+.islandGame .saves :is(input,select){grid-column:1/-1;width:100%;min-width:0}
+.islandGame .saves button{margin:0}
+.islandGame .saves button:disabled{opacity:.45}
+.islandGame .isMain{background:#ffb53c;color:#201706;font-size:17px;border:0;padding:15px}
+.islandGame .isMain:hover{background:#ffca63}
+.isBar{display:flex;gap:6px;flex-wrap:wrap}
+.isBar button{flex:auto}
+.islandGame summary{cursor:pointer;margin-top:18px;font-weight:bold}
+.islandGame ol,#isLog{max-height:315px;overflow:auto;padding:0;list-style:none}
+.islandGame li{display:flex;justify-content:space-between;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:9px 0;overflow-wrap:anywhere}
+.islandGame li strong{flex:none;color:var(--muted);font-size:14px;font-weight:400}
+.islandGame .isActive,.islandGame[data-phase=win] li:first-child{font-weight:bold;color:var(--purple)}
+.islandGame summary{color:var(--muted);font-size:14px}
+.islandGame #isEdit{border:none;color:var(--muted);font-size:14px}
+.islandGame #isPause{background:var(--ink);color:var(--panel)}
+
+.islandGame [role=alert]{color:#df5837}
+@media(max-width:780px){
+ .isLayout{grid-template-columns:minmax(0,1fr)}
+ .islandGame h1{font-size:26px}
+ .isBar button{font-size:13px;padding:12px 6px}
+ .isCaption{padding:15px;min-height:130px}
+ .isCaption strong{font-size:18px}
+ .isCaption p{font-size:15px}
+}
+.islandGame li{justify-content:flex-start;gap:7px}
+.islandGame li div{flex:1;min-width:0}
+.islandGame li b{display:grid;place-items:center;flex:0 0 23px;height:23px;color:white;font-size:12px;border-radius:50%;padding:0}
+.isTags div{min-width:22px;height:22px;padding:3px 6px;text-align:center;font-size:12px;line-height:16px;box-shadow:0 1px 4px #092e3466;max-width:min(31%,114px)}
+.isTags .isFocus{outline:2px solid white;z-index:1;font-size:13px}
+.islandGame:is([data-phase=food],[data-phase=out]) .isView{height:clamp(300px,46vw,530px)}
+@media(max-width:780px){
+ .islandGame:is([data-phase=food],[data-phase=out]) .isView{height:clamp(290px,90vw,460px)}
+ .isDay{font-size:13px}
+}
+.islandGame:not([data-phase=win]) #isBoard ol{max-height:420px}
+.islandGame:not([data-phase=win]) li{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:6px 8px;border:0;--hp-color:#169968}
+.islandGame:not([data-phase=win]) li strong{font-size:13px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.islandGame li .isHealth{grid-column:2/-1;overflow:hidden;height:11px;border-radius:6px;background:var(--line)}
+.isHealth i{display:block;height:100%;border-radius:inherit;width:var(--health);background:var(--hp-color)}
+.islandGame:not([data-phase=win]) li.isLow{--hp-color:#ed9a16}
+.islandGame:not([data-phase=win]) li.isHungry{--hp-color:#e54b44}
+.islandGame:not([data-phase=win]) li.isHungry strong{color:var(--hp-color)}
+.islandGame .isFallen div:first-of-type{text-decoration:line-through;color:var(--muted)}
+.islandGame .isTags .isDown{background:#862d29!important;outline:2px solid #ffd2bd;z-index:2}
+@media(prefers-reduced-motion:no-preference){.isHealth i{transition:width .14s linear,background-color .2s}}
