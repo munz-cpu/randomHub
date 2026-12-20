@@ -58,6 +58,31 @@ test('the finish transition keeps time past the cue on a late frame',()=>{
  assert.ok(scene.t>225)
 })
 
+test('photo camera holds for nearby finishers and releases for a distant group',()=>{
+ const course=runInNewContext('course',game)
+ const approach=meters=>({progress:1-meters/course})
+ const field=[approach(0),approach(26),approach(50)]
+ assert.equal(game.holdFinishCamera(field,1.8),true)
+ assert.equal(game.holdFinishCamera(field,3),false)
+ field[1]=approach(25)
+ assert.equal(game.holdFinishCamera(field,3),true)
+ field[1]=approach(1)
+ assert.equal(game.holdFinishCamera(field,6),true)
+ field[1]=approach(0)
+ assert.equal(game.holdFinishCamera(field,6),false)
+})
+
+test('photo pause resumes the soundtrack once and leaves it playing',()=>{
+ const {song,clock}=race()
+ const calls=[]
+ song.pause=()=>calls.push('pause')
+ song.play=async()=>calls.push('play')
+ song.currentTime=256.7
+ for(const ms of [0,500,900,1200,1900,15000])clock(256700+ms)
+ assert.deepEqual(calls,['pause','play'])
+ assert.equal(song.volume,.34)
+})
+
 test('the original recording still sets the default 223.7 second record',()=>{
  const {song,clock,runners}=race()
  song.currentTime=256.7

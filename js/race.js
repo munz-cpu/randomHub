@@ -26,6 +26,10 @@ function raceHats(count){
   return {...chimpModel.hats[index],id}
  })
 }
+function holdFinishCamera(order,since){
+ // Keep the same photo angle while anyone is approaching the line.
+ return since<=2.1||order.some(r=>r.progress<1&&r.progress>=1-25/course)
+}
 function stableCameraLeader(){
  let current,candidate,since,lastChange=-Infinity
  return (leader,seconds)=>{
@@ -173,12 +177,16 @@ function startRace(){
  }
  syncMusic()
  const standings=$('#standings'),list=$('#rankList'),toggle=$('#rankToggle')
- standings.hidden=options.hideRanks===true
- toggle.setAttribute('aria-expanded',String(!standings.hidden))
- toggle.onclick=()=>{
-  standings.hidden=!standings.hidden
+ function syncRanks(concealed){
+  standings.hidden=concealed||options.hideRanks===true
+  toggle.disabled=concealed
   toggle.setAttribute('aria-expanded',String(!standings.hidden))
-  remember({hideRanks:standings.hidden})
+  board.hidden=concealed
+ }
+ syncRanks(false)
+ toggle.onclick=()=>{
+  remember({hideRanks:!standings.hidden})
+  syncRanks(false)
  }
  const camera=track.querySelector('select')
  if(['auto','follow','wide'].includes(options.camera))camera.value=options.camera
@@ -543,6 +551,9 @@ function startRace(){
    }
    const order=[...runners].sort((a,b)=>b.progress-a.progress||(a.progress===1?a.end-b.end:0))
    const lead=order[0]
+   scene.concealed=raceSeconds-elapsed<=15&&order.at(-1).progress<1
+   const changed=scene.concealed!==toggle.disabled
+   if(changed)syncRanks(scene.concealed)
    scene.cameraLeader=since<0?cameraLeader(lead,elapsed):lead
    const fraction=elapsed/raceSeconds
    Object.assign(scene,scenery(fraction))
@@ -608,13 +619,13 @@ function startRace(){
     pass={from:lastLead,to:lead,start:t}
    }
    lastLead=lead
-   if(!scene.quick&&pass&&pass.to===lead&&t-pass.start<.86)scene.pass=pass
+   if(!scene.concealed&&!scene.quick&&pass&&pass.to===lead&&t-pass.start<.86)scene.pass=pass
    scene.fieldShot=fields.find(s=>t>=s.start&&t<s.end)
    scene.reaction=shots.find(s=>t>=s.start&&t<s.end)
    draw(order,t,event,scene)
-   if(now-lastHud>=100||previous!==event||(!finished&&lead.progress===1)){
+   if(changed||now-lastHud>=100||previous!==event||(!finished&&lead.progress===1)){
     lastHud=now
-    $('#leaders').textContent=order.slice(0,3).map((r,i)=>(i+1)+'위 '+r.name).join('    /    ')
+    $('#leaders').textContent=scene.concealed?'':order.slice(0,3).map((r,i)=>(i+1)+'위 '+r.name).join('    /    ')
     $('#phase').textContent=scene.mono?'PHOTO':event?.id==='timeStop'?'TIME STOP':event?.miracle?'역전 찬스':event?.world?'특별 이벤트':event?'SKILL':scene.sprint?'FINAL':['경기장','도심','사막','정글','용암 지대','야간 도시'][scene.blend>.5?scene.nextZone:scene.zone]
    }
    previous=event
@@ -661,7 +672,7 @@ function startRace(){
      }
      draw(order,t+outro*scene.finalRate,null,{...scene,outro,victoryTime,mob})
      if(outro<duration)return requestAnimationFrame(victory)
-     ost.pause()
+     // Leave the OST playing to its natural end. A new race resets it.
      $('#phase').textContent='FINISH'
      timing.inert=$('#setup').inert=false
      syncDuration()

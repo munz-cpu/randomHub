@@ -306,7 +306,7 @@ function drawTimeStop(ctx,w,h,event,t,rank){
  ctx.fillText(title,0,h*.28)
  ctx.font='700 15px sans-serif'
  ctx.fillStyle='white'
- const caption=fitRaceName(ctx,event.actor.name,w*.4)+'   '+event.position+'위 → '+rank+'위'
+ const caption=fitRaceName(ctx,event.actor.name,w*.4)+(rank==null?'':'   '+event.position+'위 → '+rank+'위')
  ctx.strokeText(caption,0,h*.28+23)
  ctx.fillText(caption,0,h*.28+23)
  ctx.restore()
@@ -541,7 +541,8 @@ function createBroadcast(track){
   const n=order.length,lead=order[0],x=(lead?.progress||0)*course
   const intro=scene?.intro
   const selected=mode.value.startsWith('lane:')?order.find(r=>r.lane===Number(mode.value.slice(5))):null
-  const locked=selected&&scene?.outro==null&&!(scene?.since>=0&&scene.since<1.5)
+  const holdLine=scene?.since>=0&&scene.outro==null&&holdFinishCamera(order,scene.since)
+  const locked=selected&&scene?.outro==null&&!holdLine
   const opening=intro!=null&&!locked
   const finish=scene?.since>=0
   const victory=scene?.victoryTime??-1
@@ -723,7 +724,7 @@ function createBroadcast(track){
    }
   }else if(finish&&!locked){
    const remaining=order.filter(r=>r.progress<1)
-   const chase=scene.since>2.1&&remaining.length>=Math.max(2,Math.ceil(n*.25))
+   const chase=!holdLine&&remaining.length>0
    if(scene.outro!=null){
     const pose=eased(victory/.75)
     center[0]=course+coast(lead)
@@ -744,7 +745,7 @@ function createBroadcast(track){
     offsetCam=[4.8,3.2,5.6]
     shot='TRACKING'
    }else{
-    center[0]=course+coast(lead)*eased((scene.since-1.1)/.7)
+    center[0]=course
     center[1]=.61
     center[2]=lane(lead)
     offsetCam=[.06,2.45,5.8]
@@ -927,28 +928,29 @@ function createBroadcast(track){
   // On a crowded aerial shot, labels would cover the entire field.
   const compactField=aerial&&h/n<12
   if(compactField)for(const {r,u,v} of labels){
-   ctx.fillStyle=r===lead?'#ffda58':'#fff'
+   const highlight=r===lead&&!scene?.concealed
+   ctx.fillStyle=highlight?'#ffda58':'#fff'
    ctx.beginPath()
-   ctx.arc(u,v,r===lead?4:1.6,0,Math.PI*2)
+   ctx.arc(u,v,highlight?4:1.6,0,Math.PI*2)
    ctx.fill()
    ctx.strokeStyle='#0c1224'
    ctx.lineWidth=1
    ctx.stroke()
   }
   // Give the featured runner first choice of space when several heads overlap.
-  const featured=locked||victim||close||finish||pack&&!aerial
+  const featured=locked||victim||close||(finish&&!scene?.concealed)||pack&&!aerial
   const priority=featured?labels.find(label=>label.r===subject):null
   const tags=priority?[priority,...labels.filter(label=>label!==priority)]:labels
   for(const {r,u,v,fall} of tags){
-   if((groupShot||compactField)&&r!==lead)continue
+   if((groupShot||compactField)&&(r!==lead||scene?.concealed))continue
    if(opening&&intro>=15&&intro<24)continue
    const main=featured&&r===subject
    if(locked&&!main)continue
    if(!main&&(u<0||u>w||v>h||v< -20))continue
-   const first=t>0&&r===lead
+   const first=!scene?.concealed&&t>0&&r===lead
    const item=itemFrame(r,t)
    const prefix=opening&&r.trait?r.trait+' ':featured||opening?'':fall?fall.label+' ':item?item+' ':rise(r)===1?'진화 ':''
-   const rank=pack?(order.indexOf(r)+1)+'위  ':first?'1위  ':''
+   const rank=scene?.concealed?'':pack?(order.indexOf(r)+1)+'위  ':first?'1위  ':''
    const text=fitRaceName(ctx,prefix+rank+r.lane+' · '+r.name,main?164:132)
    const length=ctx.measureText(text).width+18
    const minY=opening?h*.088+18:30
@@ -1037,7 +1039,7 @@ function createBroadcast(track){
    courseMarker(ctx,w,h,standings,next.title,next.start-distance,
     dot(entrance,rightDir),dot(entrance,upDir),dot(entrance,forward),lens)
   }
-  if(clockEvent)drawTimeStop(ctx,w,h,event,t,order.indexOf(event.actor)+1)
+  if(clockEvent)drawTimeStop(ctx,w,h,event,t,scene?.concealed?null:order.indexOf(event.actor)+1)
   else if(!scene?.quick&&!victim&&event&&(!locked||event.actor===selected))drawSkill(ctx,w,h,event,age,close)
  }
  return draw
