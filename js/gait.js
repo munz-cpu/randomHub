@@ -194,11 +194,16 @@ function chimpGait(buffer,row,distance,seed,drive,upright=0,action='',age=0,fall
    endY+=(start[1]+.36-.61*strike-endY)*power
    endZ+=(start[2]+.12+.47*strike-endZ)*power
   }
-  const down=start[1]-endY,forward=endZ-start[2]
+  // Solve to the knuckles during the quadruped stride. Gestures and upright
+  // running still target the wrist, including props attached to that joint.
+  const plant=front&&!action&&!fall?1-upright:0
+  const palm=.128*plant
+  const down=start[1]-endY+palm,forward=endZ-start[2]+.065*plant
   const length=(p,q)=>Math.hypot(q[0]-p[0],q[1]-p[1],q[2]-p[2])
   const l1=length(a,b),l2=length(b,c)
-  const reach=Math.min(l1+l2-.0001,Math.hypot(down,forward))
-  const bend=Math.acos(Math.max(-1,Math.min(1,(l1*l1+reach*reach-l2*l2)/(2*l1*reach))))
+  const distal=l2+palm
+  const reach=Math.min(l1+distal-.0001,Math.hypot(down,forward))
+  const bend=Math.acos(Math.max(-1,Math.min(1,(l1*l1+reach*reach-distal*distal)/(2*l1*reach))))
   const angle=Math.atan2(forward,down)+(front?-bend:bend)
   const mid=[start[0],start[1]-l1*Math.cos(angle),start[2]+l1*Math.sin(angle)]
   function segment(key,p,q,origin,theta){
@@ -206,11 +211,22 @@ function chimpGait(buffer,row,distance,seed,drive,upright=0,action='',age=0,fall
    set(key,origin,Math.atan2(dz,Math.hypot(dx,dy))-theta,Math.atan2(-dx,-dy))
   }
   segment(keys[0],a,b,start,angle)
-  const lower=Math.atan2(endZ-mid[2],mid[1]-endY)
+  const lower=Math.atan2(start[2]+forward-mid[2],mid[1]-endY+palm)
   segment(keys[1],b,c,mid,lower)
   const tip=[start[0],mid[1]-l2*Math.cos(lower),mid[2]+l2*Math.sin(lower)]
   if(front){
-   set(keys[2],tip,.1-.38*lift-.55*upright-2.6*salute,0,.61+.39*upright)
+   // In the FBX bind pose the fingers point slightly outward and forward.
+   // Align that axis with the forearm, then curl along it rather than world Y.
+   const hand=keys[2],curl=.61+.39*upright
+   const outward=side==='L_'?.038:-.038
+   const fingerY=.195*curl
+   set(hand,tip,Math.atan2(.010,Math.hypot(outward,fingerY))-lower,Math.atan2(-outward,fingerY))
+   const offset=base+12*boneIndex.get(hand)
+   for(let j=offset;j<offset+12;j+=4){
+    const shorten=buffer[j+1]*(1-curl)
+    buffer[j+1]-=shorten
+    buffer[j+3]+=shorten*c[1]
+   }
    if(win){
     // Rotate the entire arm about the animated shoulder for the V pose.
     const a=((side==='L_'?-1:1)*.88+.76*pump)*salute
