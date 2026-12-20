@@ -496,6 +496,7 @@ function startRace(){
   prepareAudio()
   duck=1
   call(5,.21)
+  const scenery=scenicRoute(raceSeconds,playRate)
   const clock=raceClock(ost,runners,raceSeconds)
   const cameraLeader=stableCameraLeader()
   skip.hidden=false
@@ -544,9 +545,9 @@ function startRace(){
    const lead=order[0]
    scene.cameraLeader=since<0?cameraLeader(lead,elapsed):lead
    const fraction=elapsed/raceSeconds
-   scene.zone=[.16,.31,.45,.59,.72,.82].filter(at=>fraction>=at).length%6
+   Object.assign(scene,scenery(fraction))
    scene.sprint=fraction>=.82&&since<0
-   scene.sunset=fraction>=.82?Math.min(1,.01+(fraction-.82)*15):0
+   scene.sunset=Math.min(1,Math.max(0,(fraction-.75)*7))
    crowdLevel(scene.sprint?(fraction-.82)/.18:0)
    scene.quick=raceSeconds/playRate<60
    if(!standings.hidden||since>=0)for(const r of runners)updateReel(r,t)
@@ -614,7 +615,7 @@ function startRace(){
    if(now-lastHud>=100||previous!==event||(!finished&&lead.progress===1)){
     lastHud=now
     $('#leaders').textContent=order.slice(0,3).map((r,i)=>(i+1)+'위 '+r.name).join('    /    ')
-    $('#phase').textContent=scene.mono?'PHOTO':event?.id==='timeStop'?'TIME STOP':event?.miracle?'역전 찬스':event?.world?'특별 이벤트':event?'SKILL':scene.sprint?'FINAL':['경기장','도심','사막','정글','용암 지대','야간 도시'][scene.zone]
+    $('#phase').textContent=scene.mono?'PHOTO':event?.id==='timeStop'?'TIME STOP':event?.miracle?'역전 찬스':event?.world?'특별 이벤트':event?'SKILL':scene.sprint?'FINAL':['경기장','도심','사막','정글','용암 지대','야간 도시'][scene.blend>.5?scene.nextZone:scene.zone]
    }
    previous=event
    while(finished<order.length&&order[finished].progress===1){

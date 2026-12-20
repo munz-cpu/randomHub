@@ -283,6 +283,10 @@ function planRace(runners,allowStop=Math.random()<.65){
   }
   if(active&&!active.world)resolveSkill(active,runners,now)
   stepItems(runners,now)
+  // Measure the pack before moving any lane. Ease off the tow near the tape.
+  let front=0
+  if(step>1430)for(const r of runners)front=Math.max(front,r.meters)
+  const chase=Math.max(0,Math.min(1,(step-1430)/340,(course-front)/75))
   for(const r of runners){
    if(r.end!==Infinity)continue
    if(step%20===0)r.pace=8.4+Math.random()*3.2
@@ -292,7 +296,8 @@ function planRace(runners,allowStop=Math.random()<.65){
    const surge=angry?5.5*Math.min(1,(reaction.end-now)/.42):0
    const gap=step-r.meters
    const terrain=courseMotion(r,r.meters)
-   const speed=r.pace+traitSpeed(r,step)+r.itemSpeed+surge+Math.max(-1.4,Math.min(1.7,gap*(step>1430?.023:.075)))+boost+(now>=r.evolveAt?.35:0)+(terrain?.speed??0)
+   const tow=chase*Math.min(2.35,Math.max(0,front-r.meters)*.14)
+   const speed=r.pace+tow+traitSpeed(r,step)*(1-.45*chase)+r.itemSpeed+surge+Math.max(-1.4,Math.min(1.7,gap*(step>1430?.023:.075)))+boost+(now>=r.evolveAt?.35:0)+(terrain?.speed??0)
    // A hit remains visible even during a speed pad or a self boost.
    const stunned=reaction&&now<reaction.release
    r.speed+=((stunned?Math.min(speed,r.pace*.65):speed)-r.speed)*(stunned?.52:.32)

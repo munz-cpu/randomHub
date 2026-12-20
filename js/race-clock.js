@@ -11,6 +11,21 @@ function racePace(fraction){
 // Lead the five cuts by one beat. Hold the last close-up until the vocal.
 const cutLead=.46
 const finishBeats=[254.91,255.38,255.83,256.06,256.30].map(at=>at-cutLead)
+// Short races stay in the stadium. Longer broadcasts take a single scenic detour.
+function scenicRoute(seconds,rate){
+ const duration=seconds/rate
+ const nature=2+rand(3)
+ const zones=duration<45?[0]:duration<100?[0,nature,0]:
+  duration<170?[0,nature,5,0]:[0,1,nature,5,0]
+ const changes={1:[],3:[.26,.72],4:[.21,.51,.80],5:[.17,.39,.61,.81]}[zones.length]
+ return fraction=>{
+  let i=0
+  const span=5/duration
+  while(i<changes.length&&fraction>=changes[i]+span/2)i++
+  const u=i===changes.length?0:Math.max(0,(fraction-changes[i])/span+.5)
+  return {zone:zones[i],nextZone:zones[i+1]??zones[i],blend:u*u*(3-2*u)}
+ }
+}
 function raceClock(song,runners,raceSeconds=defaultRaceSeconds){
  const finishAt=introSeconds+raceSeconds
  const custom=raceSeconds!==defaultRaceSeconds

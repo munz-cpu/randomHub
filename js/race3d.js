@@ -114,11 +114,11 @@ void main(){
  vec3 ray=normalize(forward+rightDir*screen.x/lens.x+upDir*screen.y/lens.y);
  vec3 col=mix(vec3(.58,.39,.54),vec3(.028,.057,.18),smoothstep(-.1,.49,ray.y));
  if(zone>0){
-  vec3 horizon=zone==1?vec3(.5,.78,.93):zone==2?vec3(1.,.78,.44):zone==3?vec3(.45,.8,.69):zone==4?vec3(1.,.32,.08):vec3(.45,.16,.42);
+  vec3 horizon=zone==1?vec3(.5,.78,.93):zone==2?vec3(1.,.78,.44):zone==3?vec3(.45,.8,.69):zone==4?vec3(.81,.42,.29):vec3(.32,.29,.49);
   col=mix(horizon,zone==5?vec3(.015,.027,.10):horizon*.48,smoothstep(.0,.62,ray.y));
   col+=vec3(1.,.68,.19)*pow(max(0.,dot(ray,normalize(vec3(-.7,.21,-.6)))),220.);
  }else if(dayEnd>0.){
-  col+=vec3(.62,.24,.04)*(1.-dayEnd)*(1.-smoothstep(.0,.35,ray.y));
+  col+=vec3(.32,.13,.04)*sin(dayEnd*3.14159)*(1.-smoothstep(.0,.35,ray.y));
  }
  float nearD=10000.;
  float groundD=eye.y/max(-ray.y,.0001);
@@ -132,13 +132,18 @@ void main(){
   if(zone==1||zone==5)col=vec3(.13,.16,.22);
   if(zone==2)col=vec3(.95,.71,.4)+.05*sin(p.x*.6+p.z);
   if(zone==3)col=vec3(.05,.24,.08);
-  if(zone==4)col=mix(vec3(.19,.06,.08),vec3(1.,.4,.02),smoothstep(.05,.45,sin(p.x*2.)+cos(p.z*3.)));
+  if(zone==4){
+   float seam=abs(sin(p.x*.57+sin(p.z*.73))+cos(p.z*.84+sin(p.x*.24)));
+   col=mix(vec3(.18,.095,.10),vec3(.94,.32,.05),1.-smoothstep(.01,.14,seam));
+  }
+  if(zone>0)col*=.74+.26*smoothstep(width,width+5.,abs(p.z));
   float track=band(p.z,2.*width,pixel.y);
   if(track>0.){
    vec3 grass=col;
    float parity=stripes(lane*.5-.75,.5,lanePixel*.5);
    col=mix(vec3(.68,.225,.15),vec3(.79,.305,.19),parity);
-   if(zone>0)col=(zone==2?vec3(.74,.43,.19):zone==3?vec3(.35,.26,.14):vec3(.16,.19,.26))+.045*parity;
+   // Keep the same track material through changes in the surrounding light.
+   col*=zone==5?vec3(.65,.74,.92):zone==3?vec3(.80,.92,.82):vec3(.94,.98,1.);
    float along=p.x-terrain.w;
    if(along>=0.&&along<120.){
     col=terrain.rgb*(.93+.07*parity);
@@ -164,7 +169,15 @@ void main(){
    col=mix(col,vec3(1.,.81,.48),tick);
    col=mix(grass,col,track);
   }
-  col*=.94+.09*cos(p.x*.52);
+  // The same curb and service strip continue through every landscape.
+  float edge=abs(p.z)-width;
+  float edgeAA=max(.015,pixel.y);
+  float curb=band(edge-.23,.40,edgeAA);
+  float paint=stripes(p.x*.25,.5,pixel.x*.25);
+  col=mix(col,mix(vec3(.54,.20,.13),vec3(.9,.85,.70),paint),curb);
+  float verge=smoothstep(.42,.46+edgeAA,edge)*(1.-smoothstep(2.8,3.1+edgeAA,edge));
+  col=mix(col,vec3(.20,.24,.25)+.015*cos(p.x*1.6),verge);
+  col*=.98+.02*cos(p.x*.52);
  }
  for(int i=0;i<4;i++){
   bool side=i<2;
@@ -179,27 +192,45 @@ void main(){
   float u=side?wall.x:wall.z;
   if(zone>0){
    if(d>0.&&d<nearD&&wall.y>=0.){
-    float block=floor(u/5.),k=hash(vec2(block,signD)),y=wall.y;
-    float dx=abs(mod(u,5.)-2.5);
-    if(zone==1||zone==5){
-     float roof=6.+k*23.;
-     if(y<roof&&dx<2.38){
-      vec2 grid=vec2(u*1.4,y*.67);
-      float win=step(.25,fract(grid.x))*step(.28,fract(grid.y));
-      vec3 glass=zone==1?vec3(.53,.79,.91):mix(vec3(.09,.12,.25),vec3(1.,.68,.28),step(.63,hash(floor(grid))));
-      col=mix(vec3(.08,.11,.2)+k*(zone==1?.35:.06),glass,win);
-      if(y>roof-.22)col=zone==1?vec3(.82):vec3(.08,.91,1.);
+    // Project two independent ridgelines so the far layer moves more slowly.
+    float farD=d+24./delta;
+    float farU=u+(side?ray.x:ray.z)*(farD-d);
+    float farY=(eye.y+ray.y*farD)*1.65;
+    float block=floor(u/8.),k=hash(vec2(block,signD)),y=wall.y;
+    float dx=abs(mod(u,8.)-4.);
+    vec3 fog=zone==5?vec3(.22,.23,.41):zone==4?vec3(.67,.33,.27):zone==2?vec3(.98,.76,.55):vec3(.64,.78,.81);
+    vec3 backdrop=fog;
+    bool city=zone==1||zone==5;
+    float ridge=city?12.+hash(vec2(floor(farU/10.),signD))*21.:
+     10.+4.*sin(farU*.08)+2.*sin(farU*.19)+.7*sin(farU*.43);
+    if(farY<ridge)backdrop=fog*vec3(.73,.78,.82);
+    float base=1.1+.35*sin(u*.42);
+    if(city){
+     float roof=5.+k*17.;
+     if(y<roof&&dx<3.75){
+      vec2 grid=vec2(u*.85,y*.48);
+      vec2 aa=clamp(vec2(d*.0014),vec2(.012),vec2(.27));
+      vec2 pane=1.-smoothstep(vec2(.30)-aa,vec2(.30)+aa,abs(fract(grid)-.5));
+      vec3 glass=zone==1?vec3(.47,.65,.77):mix(vec3(.13,.15,.26),vec3(1.,.76,.43),step(.76,hash(floor(grid))));
+      backdrop=mix(vec3(.08,.11,.19)+k*(zone==1?.29:.055),glass,pane.x*pane.y*(1.-smoothstep(50.,140.,d)));
+      backdrop*=.62+.38*y/roof;
+      if(dx>3.25)backdrop*=.69;
      }
+     if(y<1.3)backdrop=vec3(.13,.17,.22);
     }else if(zone==3){
-     float top=7.+k*6.;
-     if(dx<.34&&y<top)col=vec3(.24,.13,.045);
-     if(y<4.+sin(u*2.))col=vec3(.07,.31,.13);
-     if(length(vec2(dx,(y-top)*.76))<3.)col=vec3(.025,.24+k*.32,.10)*(1.-dx*.17);
+     float top=5.+k*5.;
+     float canopy=length(vec2(dx*.82,(y-top)*.75));
+     if(dx<.38&&y<top)backdrop=vec3(.23,.15,.08);
+     if(canopy<3.9+.22*sin(u*3.))backdrop=mix(vec3(.035,.17,.12),vec3(.21,.46,.24),clamp(.48+(y-top)*.13+k*.17,0.,1.));
+     if(y<base+2.+.52*sin(u*1.3))backdrop=vec3(.07,.25,.15)*(.78+.09*y);
     }else{
-     float hill=4.+3.*sin(u*.18)+1.6*sin(u*.42);
-     if(zone==4)hill+=4.*k;
-     if(y<hill)col=zone==2?vec3(.93,.52,.22)*(.86+.12*sin(y*1.4)):mix(vec3(.14,.06,.09),vec3(1.,.35,.02),step(.94,sin(y+u*.8)));
+     float hill=4.8+2.6*sin(u*.128)+1.3*sin(u*.27)+.41*sin(u*.55);
+     if(zone==4)hill+=1.8*sin(u*.37)+.54*cos(u*1.3);
+     if(y<hill)backdrop=zone==2?mix(vec3(.69,.39,.25),vec3(.98,.73,.46),y/hill):
+      mix(vec3(.11,.07,.09),vec3(.38,.17,.13),y/hill);
     }
+    col=mix(backdrop,fog,smoothstep(6.,115.,d)*.87);
+    nearD=d;
    }
    continue;
   }
@@ -219,6 +250,18 @@ void main(){
    if(abs(l.x)<.13&&wall.y>9.9&&wall.y<12.)col=vec3(.05);
    if(abs(l.x)<2.6&&abs(l.y)<.7)col=vec3(1.)-.28*step(.86,fract(u*2.5));
    col+=(dayEnd>0.?.18+dayEnd:1.)*vec3(.56,.72,1.)*exp(-length(l*vec2(.38,.42)));
+  }
+ }
+ // Keep the foreground side open for the broadcast camera.
+ if(abs(ray.z)>.001){
+  float railD=(sign(ray.z)*(width+3.)-eye.z)/ray.z;
+  vec3 rail=eye+railD*ray;
+  if(railD>0.&&railD<nearD&&rail.y>=0.&&rail.y<.84){
+   float aa=max(.008,.0016*railD);
+   float bar=band(rail.y-.71,.12,aa)+band(rail.y-.36,.055,aa);
+   float post=stripes(rail.x*.25,.032,aa*.25);
+   vec3 steel=mix(vec3(.14,.19,.24),vec3(.68,.72,.74),smoothstep(.61,.78,rail.y));
+   col=mix(col,steel,clamp(max(bar,post),0.,1.)*(1.-smoothstep(35.,85.,railD)));
   }
  }
  if(nearD==10000.)nearD=0.;
@@ -726,6 +769,15 @@ function createBroadcast(track){
   gl.uniform4f(location(ground,'terrain'),...(section?.color??[0,0,0]),section?.start??-500)
   gl.uniform1i(location(ground,'surfaceType'),({mud:1,ice:2,turbo:3})[section?.id]??0)
   gl.drawArrays(gl.TRIANGLES,0,3)
+  // Blend only the environment. Runners, props and labels are rendered once.
+  if(scene?.blend>0){
+   gl.enable(gl.BLEND)
+   gl.blendColor(0,0,0,scene.blend)
+   gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA)
+   gl.uniform1i(location(ground,'zone'),scene.nextZone)
+   gl.drawArrays(gl.TRIANGLES,0,3)
+   gl.disable(gl.BLEND)
+  }
   ctx.clearRect(0,0,w,h)
   const labels=[],anchors=new Map()
   let count=0

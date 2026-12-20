@@ -158,6 +158,28 @@ test('race phases keep group events separate and reserve the final sprint',()=>{
  }
 })
 
+test('scenery fades over five viewing seconds and settles before the finish',()=>{
+ const route=game.scenicRoute(220,1)
+ assert.equal(route(0).zone,0)
+ assert.equal(route(.17).nextZone,1)
+ assert.equal(route(.17).blend,.5)
+ assert.equal(route(.17+3/220).zone,1)
+ assert.equal(route(.95).zone,0)
+ for(const duration of [60,100,150,170,224,600]){
+  const path=game.scenicRoute(duration,1)
+  for(let i=0;i<=100;i++){
+   const frame=path(i/100)
+   assert.ok(frame.blend>=0&&frame.blend<=1)
+  }
+  assert.equal(path(1).zone,0)
+ }
+ const fast=game.scenicRoute(75,2)
+ for(let i=0;i<=100;i++){
+  assert.equal(fast(i/100).zone,0)
+  assert.equal(fast(i/100).blend,0)
+ }
+})
+
 test('miracles pick the bottom field and traits change actual movement',()=>{
  const rs=Array.from({length:10},(_,i)=>({lane:i+1,meters:100-i}))
  for(const id of ['mom','memory','fury','feast']){
