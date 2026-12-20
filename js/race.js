@@ -26,6 +26,8 @@ function raceHats(count){
   return {...chimpModel.hats[index],id}
  })
 }
+// Offsets in countdown.mp3, indexed by the displayed count. Zero is GO.
+const countdownCues=[4.15,3.10,2.10,1.09]
 function holdFinishCamera(order,since){
  // Keep the same photo angle while anyone is approaching the line.
  return since<=2.1||order.some(r=>r.progress<1&&r.progress>=1-25/course)
@@ -76,24 +78,27 @@ function startRace(){
   enabled=false
   $('#sound').setAttribute('aria-pressed','false')
  }
- async function call(id,volume=.24){
+ function decodeClip(id){
+  if(!decoded.has(id)){
+   const bytes=Uint8Array.from(atob(raceClips[id-1]),c=>c.charCodeAt(0))
+   decoded.set(id,audio.decodeAudioData(bytes.buffer).then(buffer=>{
+    let peak=0
+    for(let i=0;i<buffer.numberOfChannels;i++){
+     for(const sample of buffer.getChannelData(i))peak=Math.max(peak,Math.abs(sample))
+    }
+    return {buffer,peak:Math.max(.12,peak)}
+   }))
+  }
+  return decoded.get(id)
+ }
+ async function call(id,volume=.24,count=null){
   if(!enabled)return
   stopVoice()
   const token=voiceToken
   try{
    if(!audio)throw Error('Web Audio unavailable')
    if(audio.state!=='running')await audio.resume()
-   if(!decoded.has(id)){
-    const bytes=Uint8Array.from(atob(raceClips[id-1]),c=>c.charCodeAt(0))
-    decoded.set(id,audio.decodeAudioData(bytes.buffer).then(buffer=>{
-     let peak=0
-     for(let i=0;i<buffer.numberOfChannels;i++){
-      for(const sample of buffer.getChannelData(i))peak=Math.max(peak,Math.abs(sample))
-     }
-     return {buffer,peak:Math.max(.12,peak)}
-    }))
-   }
-   const {buffer,peak}=await decoded.get(id)
+   const {buffer,peak}=await decodeClip(id)
    if(token!==voiceToken||!enabled)return
    const source=audio.createBufferSource(),gain=audio.createGain()
    source.buffer=buffer
@@ -106,9 +111,20 @@ function startRace(){
     if(currentVoice===source)currentVoice=null
    }
    currentVoice=source
-   source.start()
+   if(count>0){
+    // Trigger each beep on the race clock, trimming the tail before the next beep.
+    const now=audio.currentTime
+    gain.gain.setValueAtTime(gain.gain.value,now+.72/playRate)
+    gain.gain.linearRampToValueAtTime(0,now+.9/playRate)
+    source.start(now,countdownCues[count],.92)
+   }else source.start(0,count===0?countdownCues[0]:0)
   }catch(error){
    decoded.delete(id)
+   if(count!==null&&token===voiceToken&&audio&&enabled){
+    if(count===0)call(4,.26)
+    else tone(440)
+    return
+   }
    if(token===voiceToken)voiceError(error)
   }
  }
@@ -503,6 +519,7 @@ function startRace(){
   let lastCount=0,lastLead=null,finished=0,lastHud=-Infinity
   let fadeStart=null
   prepareAudio()
+  if(enabled&&audio)decodeClip(12).catch(()=>decoded.delete(12))
   duck=1
   call(5,.21)
   const scenery=scenicRoute(raceSeconds,playRate)
@@ -533,7 +550,7 @@ function startRace(){
     const count=Math.ceil(-elapsed)
     if(count!==lastCount){
      lastCount=count
-     if(count<=3)tone(440)
+     if(count<=3)call(12,.22,count)
      $('#phase').textContent=count<=3?'START':'INTRO'
      $('time').textContent='T − '+count+' s'
     }
@@ -544,7 +561,7 @@ function startRace(){
    if(!started){
     started=true
     skip.hidden=true
-    if(elapsed<1)call(4,.26)
+    if(elapsed<1)call(12,.26,0)
    }
    for(const r of runners){
     if(r.rank)continue

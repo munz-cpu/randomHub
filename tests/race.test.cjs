@@ -50,6 +50,16 @@ test('skipping an intro on a non-seekable track starts immediately',()=>{
  assert.equal(clock(1000).elapsed,1.5)
 })
 
+test('countdown cue offsets use the bundled start sound without replacing time stop',()=>{
+ const clips=runInNewContext(readFileSync(__dirname+'/../js/race-clips.js','utf8')+'\nraceClips')
+ for(const [index,name] of [[10,'time stop'],[11,'countdown']]){
+  const original=readFileSync(__dirname+'/../source/audio/'+name+'.mp3')
+  assert.ok(Buffer.from(clips[index],'base64').equals(original))
+ }
+ const cues=runInNewContext('countdownCues',game)
+ assert.deepEqual([3,2,1,0].map(count=>cues[count]),[1.09,2.1,3.1,4.15])
+})
+
 test('the finish transition keeps time past the cue on a late frame',()=>{
  const {song,clock}=race()
  song.currentTime=257.2

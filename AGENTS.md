@@ -147,7 +147,7 @@ RandomHub는 여러 랜덤 뽑기와 순위 게임을 한 곳에서 찾아 실�
 ### 경주 에셋 생성
 
 - `source/chimp-rig/`, `source/Free Low Poly Mushroom Pack/` 등 모델 원본이나 변환기를 바꾸면 `node tools/build-race.cjs`로 `js/chimp-model.js`를 생성한다.
-- `source/audio/`의 짧은 효과음이나 매핑을 바꾸면 `node tools/build-clips.cjs`로 `js/race-clips.js`를 생성한다. 현재 호출 번호 1~10은 침팬지, 11은 `time stop.mp3`다. 원본 폴더에 파일을 넣는 것만으로 재생되지 않는다. 기존 번호를 밀지 않는다.
+- `source/audio/`의 짧은 효과음이나 매핑을 바꾸면 `node tools/build-clips.cjs`로 `js/race-clips.js`를 생성한다. 현재 호출 번호 1~10은 침팬지, 11은 `time stop.mp3`, 12는 `countdown.mp3`다. 기존 번호를 밀지 않는다. 시작음은 `countdownCues`로 3·2·1과 출발에 맞추고 오프닝 스킵 시 출발음만 재생한다.
 
 ## 5. 변경 이력
 
@@ -158,3 +158,4 @@ RandomHub는 여러 랜덤 뽑기와 순위 게임을 한 곳에서 찾아 실�
 | 2026-12-20 | RandomHub 공통 지침 | `AGENTS.md` | 공통 구조와 확장 절차를 앞에 두고 게임별 규칙을 분리했다. 후속 작업자가 변경 사항을 알 수 있도록 이력 작성을 의무화했다. | 문서 구조와 경로 확인, `node --test` 및 `git diff --check` 통과 |
 | 2026-12-20 | 침팬지 대경주 | `js/race.js`, `AGENTS.md` | 결승 직전에 순위표가 갑자기 사라지지 않도록 선두 명단과 함께 서서히 숨기고 완주 후 복원한다. | Chrome 모의 시계로 투명도·숨김·복원 확인, Node 테스트 20개 통과 |
 | 2026-12-20 | 침팬지 대경주 | `js/race-events.js`, `js/race.js`, `js/race-props.js`, `js/race3d.js`, `tests/race.test.cjs`, `AGENTS.md` | 하위권 주자를 잘못 응원하는 ‘모성애 오배송’에 이름별 대사, 가속과 반전, 전용 카메라·소품·효과음을 추가했다. | Chrome에서 네 장면 확인, Node 테스트 21개 통과 |
+| 2026-12-20 | 침팬지 대경주 | `tools/build-clips.cjs`, `js/race-clips.js`, `js/race.js`, `tests/race.test.cjs`, `AGENTS.md` | 사용자 제공 카운트다운을 출발 시계에 맞춰 재생하고 스킵 시 남은 신호를 취소한다. | Chrome에서 원본 디코딩과 일반·2배속·스킵 재생 지점 확인, 번들 검증 테스트 추가 |
