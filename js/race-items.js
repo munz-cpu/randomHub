@@ -36,7 +36,8 @@ function stepItems(runners,now){
    const behind=runners.some(o=>o.meters>r.meters+4)
    const pool=['turbo','pulse','boots','shield','tonic']
    if(behind)pool.push('rocket','magnet','rocket')
-   if(runners.length>1)pool.push('ice','nut','honey','parcel','drain')
+   if(r.trait==='평화주의자')pool.splice(0,pool.length,'turbo','rocket','pulse')
+   else if(runners.length>1)pool.push('ice','nut','honey','parcel','drain')
    const previous=r.items[r.itemIndex-1]?.id
    const options=pool.filter(id=>id!==previous)
    next.id=options[rand(options.length)]
@@ -59,7 +60,8 @@ function stepItems(runners,now){
     if(o===r||o.end!==Infinity||o.incoming.at(-1)?.end>now)continue
     const dx=o.meters-r.meters
     const dist=Math.hypot(dx,(o.lane-r.lane)*1.65)
-    const score=dist+((rear?dx>0:dx<0)?12:0)
+    const vengeance=r.trait==='복수귀'&&r.attacker===o
+    const score=dist-(vengeance?80:0)+((rear?dx>0:dx<0)?12:0)
     if(score<best&&dist<=(urgent?45:19)){best=score;a.target=o}
    }
    if(!a.target){
@@ -68,6 +70,7 @@ function stepItems(runners,now){
    }else{
     a.launch=r.meters
     a.land=now+.65
+    a.owner=r
     a.target.incoming.push(a)
    }
   }else if(!urgent){

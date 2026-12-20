@@ -188,7 +188,7 @@ function startRace(){
    const button=r.row.children[1]
    const active=camera.value==='lane:'+r.lane
    button.setAttribute('aria-pressed',String(active))
-   button.title=r.lane+'번 '+r.name+(active?' · 자동 중계로 돌아가기':' 추적')
+   button.title=r.lane+'번 '+r.name+(r.trait?' · '+r.trait:'')+(active?' · 자동 중계로 돌아가기':' 추적')
   }
  }
  function followRunner(r){
@@ -227,7 +227,7 @@ function startRace(){
     busAge>=2.9&&r===event.kicker?'분노':''
    const frozen=timeFrozen(event,t)
    const status=r.rank?'':frozen?(event.actor===r?'독주':'정지'):busStatus||fallPose(r,t)?.label||
-    (reaction?(t<reaction.release?'피격':'분노'):'')
+    (reaction?(t<reaction.release?'피격':'분노'):t<0?(r.trait??''):'')
    const badge=row.children[1].lastElementChild
    if(badge.textContent!==status){
     badge.textContent=status
@@ -461,6 +461,32 @@ function startRace(){
   go.textContent='경주 진행 중…'
   $('.stadium').scrollIntoView({block:'center',behavior:reducedMotion.matches?'instant':'smooth'})
   const events=planRace(runners)
+  syncCamera()
+  updateRanks(runners,-1,0)
+  let crowd
+  // Filtered crowd noise swells into the finish and cuts at the photo.
+  function crowdLevel(level){
+   if(!audio||!enabled||level<=0){
+    if(crowd){crowd.source.stop();crowd=null}
+    return
+   }
+   if(!crowd){
+    const buffer=audio.createBuffer(1,audio.sampleRate*3,audio.sampleRate)
+    const data=buffer.getChannelData(0)
+    for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*(.75+.16*Math.sin(i*12*Math.PI/data.length))
+    const source=audio.createBufferSource(),filter=audio.createBiquadFilter(),volume=audio.createGain()
+    filter.type='bandpass'
+    filter.frequency.value=780
+    filter.Q.value=.72
+    volume.gain.value=0
+    source.buffer=buffer
+    source.loop=true
+    source.connect(filter).connect(volume).connect(audio.destination)
+    source.start()
+    crowd={source,volume}
+   }
+   crowd.volume.gain.setTargetAtTime(level*.12,audio.currentTime,.14)
+  }
   const shots=reactionShots(runners,events)
   const fields=fieldShots(events,shots,Math.min(...runners.map(r=>r.end)))
   const playItems=itemAudioTimeline()
@@ -517,11 +543,23 @@ function startRace(){
    const order=[...runners].sort((a,b)=>b.progress-a.progress||(a.progress===1?a.end-b.end:0))
    const lead=order[0]
    scene.cameraLeader=since<0?cameraLeader(lead,elapsed):lead
+   const fraction=elapsed/raceSeconds
+   scene.zone=[.16,.31,.45,.59,.72,.82].filter(at=>fraction>=at).length%6
+   scene.sprint=fraction>=.82&&since<0
+   scene.sunset=fraction>=.82?Math.min(1,.01+(fraction-.82)*15):0
+   crowdLevel(scene.sprint?(fraction-.82)/.18:0)
    scene.quick=raceSeconds/playRate<60
    if(!standings.hidden||since>=0)for(const r of runners)updateReel(r,t)
    playItems(t)
    const event=events.find(e=>t>=e.start&&t<e.start+4.4)
-   if(event?.id==='timeStop'){
+   if(event?.world){
+    if(event!==previous){
+     const low=['stone','rex','truck'].includes(event.id)
+     effectNote(low?170:380,low?38:1040,0,.7,low?'sawtooth':'triangle')
+     effectNote(low?90:660,low?42:1320,.24,.55)
+     if(event.miracle||event.id==='herd')call(3,.17)
+    }
+   }else if(event?.id==='timeStop'){
     if(event!==previous){
      stopVoice()
      effectNote(330,880,0,.42,'triangle')
@@ -570,20 +608,20 @@ function startRace(){
    }
    lastLead=lead
    if(!scene.quick&&pass&&pass.to===lead&&t-pass.start<.86)scene.pass=pass
-   scene.fieldShot=fields.find(s=>t>=s.start&&t<s.end)?.index
+   scene.fieldShot=scene.sprint?null:fields.find(s=>t>=s.start&&t<s.end)?.index
    scene.reaction=shots.find(s=>t>=s.start&&t<s.end)
    draw(order,t,event,scene)
    if(now-lastHud>=100||previous!==event||(!finished&&lead.progress===1)){
     lastHud=now
     $('#leaders').textContent=order.slice(0,3).map((r,i)=>(i+1)+'위 '+r.name).join('    /    ')
-    $('#phase').textContent=scene.mono?'PHOTO':event?.id==='timeStop'?'TIME STOP':event?'SKILL':lead.progress>.85?'FINAL':'LIVE'
+    $('#phase').textContent=scene.mono?'PHOTO':event?.id==='timeStop'?'TIME STOP':event?.miracle?'역전 찬스':event?.world?'특별 이벤트':event?'SKILL':scene.sprint?'FINAL':['경기장','도심','사막','정글','용암 지대','야간 도시'][scene.zone]
    }
    previous=event
    while(finished<order.length&&order[finished].progress===1){
     const r=order[finished++]
     r.rank=finished
     const row=document.createElement('li')
-    for(const value of [finished+'위',r.name+(r.evolveAt<r.end?' (진화)':''),r.record.toFixed(3)+' s']){
+    for(const value of [finished+'위',r.name+' · '+r.trait+(r.evolveAt<r.end?' (진화)':''),r.record.toFixed(3)+' s']){
      const cell=document.createElement('div')
      cell.textContent=value;row.append(cell)
     }

@@ -138,3 +138,37 @@ test('time stop only advances one challenger and leaves solo races alone',()=>{
   assert.ok(!game.planRace([{}],true).some(e=>e.id==='timeStop'))
  }finally{restore()}
 })
+
+test('race phases keep group events separate and reserve the final sprint',()=>{
+ const rs=Array.from({length:19},(_,i)=>({lane:i+1}))
+ for(const stop of [true,false]){
+  const events=game.planRace(rs,stop)
+  const group=events.filter(e=>e.start>=81&&e.start<=112&&(e.world||e.id==='timeStop'))
+  assert.ok(group.length===2||group.length===3)
+  assert.equal(new Set(group.map(e=>e.id)).size,group.length)
+  assert.equal(new Set(rs.map(r=>r.trait)).size,8)
+  assert.ok(events.every((e,i)=>!i||e.start-events[i-1].start>=4.4))
+  const first=Math.min(...rs.map(r=>r.end))
+  assert.ok(events.every(e=>e.start+4.4<first-15))
+  for(const r of rs){
+   assert.ok(Number.isFinite(r.end))
+   assert.ok(r.items.every(item=>item.end<first-15))
+   if(r.trait==='평화주의자')assert.ok(r.items.every(item=>!item.target))
+  }
+ }
+})
+
+test('miracles pick the bottom field and traits change actual movement',()=>{
+ const rs=Array.from({length:10},(_,i)=>({lane:i+1,meters:100-i}))
+ for(const id of ['mom','memory','fury','feast']){
+  const e=game.startSpectacle({id,miracle:true},rs,140)
+  assert.ok(e.actor.meters<=93)
+  assert.ok(game.eventSpeed(e,e.actor,142)>0)
+  assert.equal(game.eventSpeed(e,rs[0],142),0)
+ }
+ const r={trait:'다혈질',reactions:[]}
+ game.registerImpact(r,{},1,2)
+ assert.equal(r.reactions[0].end,5.2)
+ assert.ok(game.traitSpeed({trait:'초반충'},10)>game.traitSpeed({trait:'초반충'},1700))
+ assert.ok(game.traitSpeed({trait:'대기만성'},10)<game.traitSpeed({trait:'대기만성'},1700))
+})

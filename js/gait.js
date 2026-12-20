@@ -28,7 +28,7 @@ function faceRunner(buffer,base,yaw){
   }
  }
 }
-function chimpGait(buffer,row,distance,seed,drive,upright=0,action='',age=0,fall=null){
+function chimpGait(buffer,row,distance,seed,drive,upright=0,action='',age=0,fall=null,sprint=false,glance=0){
  const down=fall?.down??0
  drive*=1-down
  upright*=1-down
@@ -57,7 +57,7 @@ function chimpGait(buffer,row,distance,seed,drive,upright=0,action='',age=0,fall
  const stride=3.55,cycle=distance/stride+seed*.317
  const beat=cycle*Math.PI*2
  const hipY=.421+.033*drive*Math.sin(beat+1.1)*(1-upright)+upright*(.154+.054*drive*Math.sin(beat)**2)-(pose?.crouch??0)
- const tilt=1.225+.065*drive*Math.sin(beat-.6)-upright*(1.1-.19*drive)+gag*.32
+ const tilt=(sprint?.095*drive:0)+1.225+.065*drive*Math.sin(beat-.6)-upright*(1.1-.19*drive)+gag*.32
  const hipZ=-.25+.17*upright
  const hip=bind.L_hip
  // Map a rest joint to its animated origin, rotating first in XY, then YZ.
@@ -80,7 +80,7 @@ function chimpGait(buffer,row,distance,seed,drive,upright=0,action='',age=0,fall
   (action==='phone'?.24*Math.sin(age*18)*gesture:action==='react:gas'?.28*Math.sin(age*22)*gesture:0)
  for(const key of ['neck','head','nose','headtop']){
   const [x,y,z]=bind[key],dy=y-bind.neck[1],dz=z-bind.neck[2]
-  set(key,[x,neck[1]+dy*Math.cos(nod)-dz*Math.sin(nod),neck[2]+dy*Math.sin(nod)+dz*Math.cos(nod)],nod)
+  set(key,[x-.095*glance,neck[1]+dy*Math.cos(nod)-dz*Math.sin(nod),neck[2]+dy*Math.sin(nod)+dz*Math.cos(nod)],nod,glance*.45)
  }
  function limb(side,front,delay){
   const keys=(front?['shoulder','elbow','wrist']:['hip','kneel','ankle']).map(k=>side+k)
@@ -182,6 +182,10 @@ function chimpGait(buffer,row,distance,seed,drive,upright=0,action='',age=0,fall
    const sweep=salute*Math.PI/2
    endY+=reach*(y+(.615+.04*pump+start[1]-y)*Math.sin(sweep)-endY)
    endZ+=reach*(start[2]+(z-start[2])*Math.cos(sweep)+.14*salute-endZ)
+  }
+  if(front&&action==='float'){
+   endY=neck[1]+.25+.31*Math.sin(age*11+(side==='L_'?0:Math.PI))
+   endZ=neck[2]+.2
   }
   if(front&&action==='swat'){
    const swing=age*2*Math.PI/.62+seed*.62+(side==='L_'?0:Math.PI)

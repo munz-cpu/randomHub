@@ -147,6 +147,7 @@ function createProps(gl,program){
   ball(0,.065,0,.112,.122,.1,0xff2455)
   box(.03,-.045,0,.13,.15,.1,0xe42345)
  })
+ spectacleModels(model,box,ball)
  itemModels(model,box,ball)
  terrainModels(model,box,ball,surface)
  const vao=gl.createVertexArray()
@@ -169,10 +170,103 @@ function createProps(gl,program){
   gl.bindVertexArray(vao)
   gl.enable(gl.DEPTH_TEST)
   if(order)drawItems(draw,order,lane,x,focus,t)
-  if(section)drawTerrain(draw,section,x,focus,n,t)
-  if(event)drawProps(draw,event,age,anchors,lane)
+  if(section)drawTerrain(draw,section,x,focus,n,t,order)
+  if(event?.world)drawSpectacle(draw,event,age,lane,focus,n)
+  else if(event)drawProps(draw,event,age,anchors,lane)
  }
 }
+function spectacleModels(model,box,ball){
+ model('saucer',()=>{
+  ball(0,.32,0,.77,.65,.77,0x47eae4)
+  ball(0,0,0,1.75,.32,1.75,0x59658d)
+  for(let i=0;i<12;i++)ball(1.65*Math.cos(i*.524),0,1.65*Math.sin(i*.524),.12,.12,.12,0xfff680)
+ })
+ model('hoop',()=>{
+  for(let i=0;i<16;i++)ball(.8*Math.cos(i*.393),0,.8*Math.sin(i*.393),.07,.04,.07,0x46f7ff)
+ })
+ model('rex',()=>{
+  ball(0,0,0,1.5,1,1,0x55853c)
+  ball(1,.82,0,.76,1,.71,0x629944)
+  box(1.85,1.55,0,2.06,.8,1.34,0x80b34c)
+  box(1.83,.76,0,2,.26,1.25,0x518036)
+  for(const s of [-1,1]){
+   ball(1.45,1.66,s*.66,.19,.19,.08,0xffbe19)
+   ball(1.5,1.66,s*.72,.075,.14,.04,0x161223)
+   for(let i=0;i<5;i++)box(1.85+i*.23,1.05,s*.55,.13,.23,.14,0xffffdb)
+   box(1.3,-.1,s*.77,.81,.22,.23,0x518036)
+  }
+  for(let i=0;i<6;i++)ball(-1-i*.5,i*.11,0,.68,.68-i*.09,.68-i*.09,0x55853c)
+ })
+ model('rexLeg',()=>{
+  ball(0,0,0,.53,.86,.42,0x487434)
+  box(.22,-.78,0,.95,.31,.65,0x99ac54)
+ })
+ model('truck',()=>{
+  box(-.55,0,0,2.8,1.7,1.85,0xffae15)
+  box(1.18,-.12,0,.98,1.44,1.76,0xe73e26)
+  box(1.3,.18,0,.8,.54,1.79,0x155172)
+  for(const s of [-1,1])ball(1.18*s,-.83,0,.43,.43,1,0x252431)
+ })
+ model('wild',()=>{
+  ball(0,.53,0,.55,.35,.32,0x321d18)
+  ball(.4,.78,0,.31,.32,.32,0x261915)
+  ball(.6,.75,0,.18,.21,.26,0xd89460)
+  for(const s of [-1,1]){
+   ball(.68,.85,.19*s,.07,.055,.055,0x151114)
+   ball(.35*s,.29,.2,.12,.29,.13,0x321d18)
+   ball(.4*s,.29,-.2,.12,.29,.13,0x321d18)
+  }
+ })
+ model('rope',()=>box(0,0,0,.1,.1,1.7,0xffc41e))
+}
+function drawSpectacle(draw,e,a,lane,focus,n){
+ const x=e.actor.progress*course,z=lane(e.actor)
+ const spin=a*6
+ switch(e.id){
+  case 'rex':{
+   const p=x-5-Math.max(0,1-a)*6-Math.max(0,a-3)*7
+   draw('rex',[p,1.98+.15*Math.sin(spin*2),z],.09*Math.cos(spin),1,0)
+   for(const s of [-1,1])draw('rexLeg',[p+.6*s*Math.sin(spin),.92+.47*Math.max(0,s*Math.cos(spin)),z+s*.62],.35*s*Math.sin(spin),1,0)
+   break
+  }
+  case 'truck':{
+   const p=e.origin+16
+   draw('truck',[p,1.15,z-2],Math.min(1,a)*2.89,1,0)
+   for(let i=0;i<36;i++){
+    const u=Math.min(1,a/(1+i%6*.16))
+    draw('peel',[p+Math.sin(i*23)*u*7,.18+u*(1-u)*(8+i%9),z-2+u*(2+6*Math.cos(i*4))],u*i,1.25,i)
+   }
+   break
+  }
+  case 'ufo':
+   draw('saucer',[x,4.5+5*Math.max(0,1-a,a-3.45),z],0,1,spin)
+   for(let i=0;i<4;i++)draw('hoop',[x,(i+a*2)%4,z],0,1,spin)
+   break
+  case 'herd':
+   for(let i=0;i<15;i++)draw('wild',[e.origin+12+i*.8,.22*Math.abs(Math.sin(spin+i)),z+6*(a-1.7)+Math.sin(i)*4],.16*Math.cos(spin+i),1,1.57)
+   break
+  case 'rope':
+   for(let i=1;i<=n;i++){
+    const side=lane({lane:i})
+    if(Math.abs(side-focus)<17)draw('rope',[e.origin+16+2*Math.sin((a-1.6)*4),2.1-2*Math.cos((a-1.6)*4),side],0,1,0)
+   }
+   break
+  case 'stone':
+   draw('rock',[x+(a-2)*5,1.58,z],-spin,3.8,0)
+   break
+  case 'mom':
+   draw('parcel',[x+2,.45,z-2],0,2.5,0)
+   draw('wild',[x+2,1.1+.24*Math.sin(spin),z-2],0,1.45,1.57)
+   draw('heart',[x+2,3,z-2],0,1.6,spin)
+   break
+  case 'feast':
+   for(let i=0;i<6;i++)draw('peel',[x+.5,1+.32*Math.sin(spin+i),z+.52*Math.cos(spin+i)],spin,Math.max(0,1-a/3),i)
+   break
+  case 'fury':
+   for(let i=0;i<3;i++)draw('bolt',[x-.45,.5+i*.45,z+Math.sin(i*3+spin)*.4],.3,1,0)
+ }
+}
+
 function drawProps(draw,e,age,anchors,lane){
  const {actor,id}=e
  const pose=anchors.get(actor)

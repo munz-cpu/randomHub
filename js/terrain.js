@@ -19,8 +19,9 @@ function newCourse(){
   pool.splice(pool.indexOf(chosen),1)
   layout.splice(rand(layout.length+1),0,chosen)
  }
- const spacing=(course-260)/count
- return layout.map((s,i)=>({...s,start:Math.round(100+(i+.15+Math.random()*.32)*spacing)}))
+ // The central straight remains clear for the group events.
+ const starts=count===5?[405,620,1230,1510,1800]:[405,610,1220,1410,1610,1810]
+ return layout.map((s,i)=>({...s,start:starts[i]+rand(18)}))
 }
 function marker(s,lane,i){
  return s.start+10+i*20+(s.id==='hurdle'?0:((lane*5+i*3)%7-3)*.85)
@@ -30,9 +31,12 @@ function courseMotion(r,x,t){
  if(!section)return null
  const i=Math.floor((x-section.start)/20)
  const d=x-marker(section,r.lane,i)
- const luck=r.form[section.id][i]
+ const luck=r.form[section.id][i]*(r.trait==='유리몸'?.55:1)
  let speed=0,jump=0,slide=0,trip=null
  if(section.height){
+  if(r.trait==='상남자'&&!['water','spring'].includes(section.id)){
+   return {speed:Math.abs(d)<1?1:0,jump:0,slide:0,trip:null}
+  }
   const launch=['spring','water'].includes(section.id)
   const half=launch?6:3.8
   const phase=(d+(launch?0:half))/(half*(launch?1.48:2))
@@ -106,7 +110,11 @@ function terrainModels(model,box,ball,surface){
   for(const sign of [-1,1])for(let i=0;i<4;i++)box(-i*.16,.02,sign*i*.16,.34,.04,.22,0x57ffbe)
  })
 }
-function drawTerrain(draw,s,x,focus,n,time){
+function drawTerrain(draw,s,x,focus,n,time,order){
+ const breakers=new Map()
+ if(s.height&&!['water','spring'].includes(s.id)){
+  for(const r of order??[])if(r.trait==='상남자')breakers.set(r.lane,r.progress*course)
+ }
  const first=Math.max(1,Math.floor(focus/1.65+(n+1)/2)-5)
  const last=Math.min(n,first+10)
  for(let i=0;i<6;i++){
@@ -115,6 +123,13 @@ function drawTerrain(draw,s,x,focus,n,time){
   for(let j=first;j<=last;j++){
    const lane=(j-(n+1)/2)*1.65
    const m=marker(s,j,i)
+   const after=breakers.get(j)-m+.55
+   if(after>=0){
+    if(after<6)for(const dir of [-1,1]){
+     draw(s.id,[m+after*.6,.3+after*(6-after)*.11,lane+dir*after*.21],dir*after,.42*(1-after/6),0)
+    }
+    continue
+   }
    if(s.id==='ice'){
     if(j===first||j===last)draw('ice',[m,0,lane+(j===first?-.74:.74)],0,.7,0)
    }else if(s.id==='log')draw('log',[m,.31,lane],time*5,1,0)

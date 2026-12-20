@@ -58,7 +58,8 @@ function fallPose(r,t){
 // Simulate in fixed steps so camera frame rate never affects the finishing order.
 function registerImpact(r,hit,start,release,item=false){
  if(hit.reaction)return
- const reaction={start,release,end:release+1.6,item}
+ const reaction={start,release,end:release+(r.trait==='다혈질'?3.2:1.6),item}
+ if(hit.owner)r.attacker=hit.owner
  hit.reaction=reaction
  r.reactions.push(reaction)
 }
@@ -117,11 +118,105 @@ function tryTimeStop(runners,now){
  return {id:'timeStop',skill:timeStop.skill,actor,start:now,freeze,
   thaw:Math.round((freeze+timeStop.seconds)*stepHz)/stepHz,hits:[],position:order.indexOf(actor)+1}
 }
+const traits=['초반충','대기만성','다혈질','유리몸','관종','평화주의자','복수귀','상남자']
+const spectacles={
+ rex:['공룡 출현','꼴찌는 점심 메뉴입니다'],
+ truck:['바나나 트럭 전복','도로 위에 과일이 쏟아졌다!'],
+ float:['무중력 구간','착륙 방법은 안 배웠는데?'],
+ herd:['침팬지 대이동','야생 친구들 무단횡단 중'],
+ ufo:['UFO 납치','목적지를 다시 설정합니다'],
+ rope:['단체 줄넘기','점프 타이밍을 맞춰라!'],
+ stone:['거대 바위','납작해져도 다시 달린다'],
+ feud:['갑자기 의견 불일치','야, 네가 먼저 밀었잖아!'],
+ mom:['엄마가 보고 있다','아들아, 카메라 보고 웃어!'],
+ memory:['전생의 기억','나, 국가대표였잖아?'],
+ fury:['분노 5단계','더 이상 참지 않겠다'],
+ feast:['마지막 바나나','비상식량 전량 투입'],
+ spotlight:['관종 모드','지금 저 찍고 계신가요?']
+}
+function raceSchedule(n,allowStop){
+ const pool=Object.keys(spectacles).slice(0,8)
+ if(n<2)pool.splice(7)
+ const major=allowStop&&n>1?['timeStop']:[]
+ const count=2+rand(2)
+ while(major.length<count)major.splice(rand(major.length+1),0,pool.splice(rand(pool.length),1)[0])
+ const events=major.includes('timeStop')?
+  [{id:'timeStop',at:965},...major.filter(id=>id!=='timeStop').map((id,i)=>({id,at:i?1120:810}))].sort((a,b)=>a.at-b.at):
+  major.map((id,i)=>({id,at:810+i*(count===2?310:155)}))
+ if(n>1&&Math.random()<.43)events.push({id:['mom','memory','fury','feast'][rand(4)],at:1430,miracle:true})
+ return events
+}
+function startSpectacle(entry,runners,start){
+ const {id,miracle}=entry
+ if(id==='timeStop')return tryTimeStop(runners,start)
+ const order=[...runners].sort((a,b)=>b.meters-a.meters)
+ const pool=miracle?order.slice(Math.floor(order.length*.7)):order
+ let actor=entry.actor??pool[rand(pool.length)],rival=null
+ if(id==='feud'){
+  // Pick the closest adjacent pair so the confrontation stays in frame.
+  let best=Infinity
+  for(let i=1;i<runners.length;i++){
+   const gap=Math.abs(runners[i].meters-runners[i-1].meters)
+   if(gap<best){best=gap;actor=runners[i];rival=runners[i-1]}
+  }
+ }
+ const victims=new Set()
+ for(const r of runners){
+  if(id==='feud'?r===actor||r===rival:Math.random()<.34)victims.add(r)
+ }
+ const warp=Math.random()<.75?21:-9
+ if(id==='stone'){
+  victims.clear()
+  victims.add(actor)
+  for(const r of runners)if(Math.abs(r.lane-actor.lane)===1&&Math.abs(r.meters-actor.meters)<2)victims.add(r)
+ }
+ return {id,actor,origin:actor.meters,rival,victims,warp,start,miracle,world:true,hits:[],
+  skill:[...spectacles[id],null,miracle?'#ffce56':'#7fffe8',id]}
+}
+function eventSpeed(e,r,now){
+ const a=now-e.start,hit=e.victims.has(r)
+ if(e.miracle){
+  if(r!==e.actor||a<.5)return 0
+  switch(e.id){
+   case 'mom':return 6+Math.min(5,a*1.5)
+   case 'memory':return 8
+   case 'fury':return 3*Math.min(5,Math.ceil(a))
+   case 'feast':return a<1.5?1:12
+  }
+ }
+ switch(e.id){
+  case 'rex':return a>.45?(hit?8:4):0
+  case 'float':return hit?-3:2
+  case 'ufo':return r===e.actor&&a>=1&&a<3?e.warp/2:0
+  case 'feud':return hit&&a>.4&&a<3.5?-7:0
+  case 'stone':return hit&&a>=2&&a<3.3?-10:0
+  case 'spotlight':return r===e.actor?4:0
+  default:
+   if(hit&&a>=1.59&&a<1.69&&r.trait!=='상남자'&&!r.safe){
+    r.falls.push({start:now,end:now+1.8,roll:e.id!=='rope',height:.2,key:e.id})
+    e.victims.delete(r)
+   }
+   return 0
+ }
+}
+function traitSpeed(r,step){
+ switch(r.trait){
+  case '초반충':return step<420?2.3:-.44
+  case '대기만성':return step>1500?1.25:-.55
+  case '유리몸':return .55
+  default:return 0
+ }
+}
 function planRace(runners,allowStop=Math.random()<.65){
+ const schedule=raceSchedule(runners.length,allowStop)
+ const bagTraits=[]
  const events=[],bag=[]
  const layout=newCourse()
  let active=null
  for(const r of runners){
+  if(!bagTraits.length)bagTraits.push(...traits)
+  r.attacker=null
+  r.trait=bagTraits.splice(rand(bagTraits.length),1)[0]
   r.layout=layout
   r.form=Object.fromEntries(layout.map(s=>[s.id,Array.from({length:6},()=>Math.random())]))
   r.reactions=[];r.falls=[];r.samples=[0];r.rank=0;r.progress=0;r.end=Infinity;r.evolveAt=Infinity
@@ -136,12 +231,20 @@ function planRace(runners,allowStop=Math.random()<.65){
  const maxSkills=Math.min(14,Math.max(4,Math.round(n*.65)))
  const slots=n<=5?Math.min(4,eligible.size):minSkills+rand(maxSkills-minSkills+1)
  const evolveNumber=Math.random()<.7?rand(slots):-1
- let stopStep=allowStop&&n>1?Math.round(course*(.28+Math.random()*.32)):Infinity
+ const stars=runners.filter(r=>r.trait==='관종')
+ if(stars.length)schedule.push({id:'spotlight',at:1660,actor:stars[rand(stars.length)]})
+ // Reserve the middle straight for global events, separate from personal skills.
+ const times=Array.from({length:slots},(_,i)=>Math.round(95+i*1790/Math.max(1,slots-1))+rand(22))
+ for(let i=0;i<times.length;i++){
+  let at=Math.max(times[i],(times[i-1]??0)+74)
+  for(const e of schedule)if(Math.abs(at-e.at)<72)at=e.at+72
+  times[i]=at
+ }
  let used=0
- let next=slots?Math.round((course-100)/(slots+1))+rand(32):-1,left=runners.length
+ let next=times[0],left=runners.length
  for(let step=0;left;step++){
   const now=step/stepHz
-  if(step===next){
+  if(step===next&&step<2010){
    const order=[...runners].sort((a,b)=>b.meters-a.meters)
    const front=order[0].meters
    if(front<course-48){
@@ -158,17 +261,18 @@ function planRace(runners,allowStop=Math.random()<.65){
     actor.skill=event
     if(evo)actor.evolveAt=now+.75
     events.push(event)
-    next=++used<slots?next+Math.max(120,Math.round((course-100)/(slots+1)))+rand(14):-1
+    next=times[++used]
    }
   }
   if(active&&now>=active.start+4.4)active=null
-  if(!active&&step>=stopStep&&step<course*.84&&(next<0||next-step>=65)){
-   const stop=tryTimeStop(runners,now)
-   if(stop){
-    active=stop
-    events.push(stop)
-    stopStep=Infinity
-   }else stopStep=step+5
+  if(schedule[0]?.at===step){
+   const entry=schedule.shift()
+   active=startSpectacle(entry,runners,now)
+   if(!active){
+    const id=['rex','float','herd'].find(id=>![...events,...schedule].some(e=>e.id===id))
+    active=startSpectacle({id},runners,now)
+   }
+   events.push(active)
   }
   if(timeFrozen(active,now)){
    for(const r of runners){
@@ -177,24 +281,24 @@ function planRace(runners,allowStop=Math.random()<.65){
    }
    continue
   }
-  if(active)resolveSkill(active,runners,now)
+  if(active&&!active.world)resolveSkill(active,runners,now)
   stepItems(runners,now)
   for(const r of runners){
    if(r.end!==Infinity)continue
    if(step%20===0)r.pace=8.4+Math.random()*3.2
-   const boost=active?skillSpeed(active,r,now):0
+   const boost=active?.world?eventSpeed(active,r,now):active?skillSpeed(active,r,now):0
    const reaction=r.reactions.at(-1)
    const angry=reaction&&now>=reaction.release&&now<reaction.end
    const surge=angry?5.5*Math.min(1,(reaction.end-now)/.42):0
    const gap=step-r.meters
    const terrain=courseMotion(r,r.meters)
-   const speed=r.pace+r.itemSpeed+surge+Math.max(-1.4,Math.min(1.7,gap*.075))+boost+(now>=r.evolveAt?.35:0)+(terrain?.speed??0)
+   const speed=r.pace+traitSpeed(r,step)+r.itemSpeed+surge+Math.max(-1.4,Math.min(1.7,gap*(step>1430?.023:.075)))+boost+(now>=r.evolveAt?.35:0)+(terrain?.speed??0)
    // A hit remains visible even during a speed pad or a self boost.
    const stunned=reaction&&now<reaction.release
    r.speed+=((stunned?Math.min(speed,r.pace*.65):speed)-r.speed)*(stunned?.52:.32)
    let fall=r.falls.at(-1)
    const busMove=active?.id==='bus'&&(r===active.actor||r===active.kicker)
-   if(!busMove&&!r.safe&&terrain?.trip!=null&&fall?.key!==terrain.trip&&(!fall||now>=fall.end+1)){
+   if(!busMove&&r.trait!=='상남자'&&!r.safe&&terrain?.trip!=null&&fall?.key!==terrain.trip&&(!fall||now>=fall.end+1)){
     const roll=Math.random()<.48
     fall={key:terrain.trip,start:now,end:now+(roll?2.1:1.65),roll,height:terrain.jump}
     r.falls.push(fall)
@@ -273,7 +377,7 @@ function resolveSkill(e,runners,now){
  candidates.sort((r,s)=>dist(r)-dist(s))
  for(const [i,target] of candidates.slice(0,count).entries()){
   const launch=age+i*.16
-  const hit={target,launch,land:launch+travel,amount}
+  const hit={owner:a,target,launch,land:launch+travel,amount}
   e.hits.push(hit)
  }
 }

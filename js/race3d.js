@@ -94,7 +94,8 @@ void main(){
 const stadiumFragment=`
 in vec2 screen;
 uniform vec4 terrain;
-uniform int surfaceType;
+uniform int surfaceType,zone;
+uniform float dayEnd;
 uniform float stopped;
 out vec4 color;
 float hash(vec2 p){return fract(sin(dot(p,vec2(123.4,71.7)))*4318.27);}
@@ -112,6 +113,13 @@ float band(float x,float size,float footprint){
 void main(){
  vec3 ray=normalize(forward+rightDir*screen.x/lens.x+upDir*screen.y/lens.y);
  vec3 col=mix(vec3(.58,.39,.54),vec3(.028,.057,.18),smoothstep(-.1,.49,ray.y));
+ if(zone>0){
+  vec3 horizon=zone==1?vec3(.5,.78,.93):zone==2?vec3(1.,.78,.44):zone==3?vec3(.45,.8,.69):zone==4?vec3(1.,.32,.08):vec3(.45,.16,.42);
+  col=mix(horizon,zone==5?vec3(.015,.027,.10):horizon*.48,smoothstep(.0,.62,ray.y));
+  col+=vec3(1.,.68,.19)*pow(max(0.,dot(ray,normalize(vec3(-.7,.21,-.6)))),220.);
+ }else if(dayEnd>0.){
+  col+=vec3(.62,.24,.04)*(1.-dayEnd)*(1.-smoothstep(.0,.35,ray.y));
+ }
  float nearD=10000.;
  float groundD=eye.y/max(-ray.y,.0001);
  vec3 p=eye+groundD*ray;
@@ -121,11 +129,16 @@ void main(){
   nearD=groundD;
   float lane=(p.z+width)/1.65;
   col=vec3(.047,.32,.22)+.035*mod(floor(p.x/3.),2.);
+  if(zone==1||zone==5)col=vec3(.13,.16,.22);
+  if(zone==2)col=vec3(.95,.71,.4)+.05*sin(p.x*.6+p.z);
+  if(zone==3)col=vec3(.05,.24,.08);
+  if(zone==4)col=mix(vec3(.19,.06,.08),vec3(1.,.4,.02),smoothstep(.05,.45,sin(p.x*2.)+cos(p.z*3.)));
   float track=band(p.z,2.*width,pixel.y);
   if(track>0.){
    vec3 grass=col;
    float parity=stripes(lane*.5-.75,.5,lanePixel*.5);
    col=mix(vec3(.68,.225,.15),vec3(.79,.305,.19),parity);
+   if(zone>0)col=(zone==2?vec3(.74,.43,.19):zone==3?vec3(.35,.26,.14):vec3(.16,.19,.26))+.045*parity;
    float along=p.x-terrain.w;
    if(along>=0.&&along<120.){
     col=terrain.rgb*(.93+.07*parity);
@@ -164,6 +177,32 @@ void main(){
   vec3 wall=eye+ray*d;
   wall.y*=1.65;
   float u=side?wall.x:wall.z;
+  if(zone>0){
+   if(d>0.&&d<nearD&&wall.y>=0.){
+    float block=floor(u/5.),k=hash(vec2(block,signD)),y=wall.y;
+    float dx=abs(mod(u,5.)-2.5);
+    if(zone==1||zone==5){
+     float roof=6.+k*23.;
+     if(y<roof&&dx<2.38){
+      vec2 grid=vec2(u*1.4,y*.67);
+      float win=step(.25,fract(grid.x))*step(.28,fract(grid.y));
+      vec3 glass=zone==1?vec3(.53,.79,.91):mix(vec3(.09,.12,.25),vec3(1.,.68,.28),step(.63,hash(floor(grid))));
+      col=mix(vec3(.08,.11,.2)+k*(zone==1?.35:.06),glass,win);
+      if(y>roof-.22)col=zone==1?vec3(.82):vec3(.08,.91,1.);
+     }
+    }else if(zone==3){
+     float top=7.+k*6.;
+     if(dx<.34&&y<top)col=vec3(.24,.13,.045);
+     if(y<4.+sin(u*2.))col=vec3(.07,.31,.13);
+     if(length(vec2(dx,(y-top)*.76))<3.)col=vec3(.025,.24+k*.32,.10)*(1.-dx*.17);
+    }else{
+     float hill=4.+3.*sin(u*.18)+1.6*sin(u*.42);
+     if(zone==4)hill+=4.*k;
+     if(y<hill)col=zone==2?vec3(.93,.52,.22)*(.86+.12*sin(y*1.4)):mix(vec3(.14,.06,.09),vec3(1.,.35,.02),step(.94,sin(y+u*.8)));
+    }
+   }
+   continue;
+  }
   if(d>0.&&d<nearD&&wall.y<10.&&wall.y>=0.){
    nearD=d;
    float y=wall.y;
@@ -179,7 +218,7 @@ void main(){
    vec2 l=vec2(mod(u+9.,18.)-9.,wall.y-12.);
    if(abs(l.x)<.13&&wall.y>9.9&&wall.y<12.)col=vec3(.05);
    if(abs(l.x)<2.6&&abs(l.y)<.7)col=vec3(1.)-.28*step(.86,fract(u*2.5));
-   col+=vec3(.56,.72,1.)*exp(-length(l*vec2(.38,.42)));
+   col+=(dayEnd>0.?.18+dayEnd:1.)*vec3(.56,.72,1.)*exp(-length(l*vec2(.38,.42)));
   }
  }
  if(nearD==10000.)nearD=0.;
@@ -483,7 +522,7 @@ function createBroadcast(track){
   const victim=cutaways&&scene?.reaction?.runner
   const bus=event?.id==='bus'&&event.stopX!=null
   const kickShot=bus&&event.kicker&&age>=busTiming.resume
-  const close=!victim&&event&&(clockEvent?automatic&&!portrait&&!finish:cutaways&&age<(bus?4.35:3.15))
+  const close=!victim&&event&&(clockEvent?automatic&&!portrait&&!finish:cutaways&&age<(bus||event.world?4.35:3.15))
   // Hold a particular runner for the entire shot even as places change.
   const slot=scene?.fieldShot
   const pack=cutaways&&!victim&&!close&&slot!=null&&n>1
@@ -509,6 +548,7 @@ function createBroadcast(track){
   else if(mode.value==='auto'){
    if(scene?.quick)offsetCam=[6.5,4.1,7.6]
    else if(x<25){offsetCam=[6.5,1.1,2.15];shot='FRONT'}
+   else if(scene?.sprint&&x<course-60&&!reducedMotion.matches){offsetCam=[3.8,.26,3.4];shot='SPRINT'}
    else if(x<course-60)offsetCam=[3.2,2.05,5.8]
    else if(x<course-10){offsetCam=[3.25,.68,2.25];shot='SPRINT'}
    else{
@@ -592,8 +632,13 @@ function createBroadcast(track){
    center[1]=section.height>1.5?1.68:.92
    if(section.height>1.5)offsetCam=[3,2.45,7.3]
   }
+  if(close&&event.world){
+   offsetCam=(event.miracle||event.id==='spotlight'?[3,.7,3.1]:event.id==='rex'?[6,2.4,6]:[3.8,3.1,8]).map(v=>v*zoom)
+   center[1]=['float','ufo'].includes(event.id)?2:.9
+   shot=event.miracle?'COMEBACK':'SPECIAL'
+  }
   if(close&&clockEvent)center[1]=.88
-  if(close&&!bus&&!clockEvent){
+  if(close&&!bus&&!clockEvent&&!event.world){
    const lift={panic:.21,parcel:.25,heart:.25,phone:.44,wifi:.48,skip:.64,evo:.72,
     sale:.4,peel:.36,office:.38,gas:.22,brain:.42}[event.id]??0
    center[1]=.54+.22*rise(subject)+lift
@@ -675,6 +720,8 @@ function createBroadcast(track){
   gl.clear(gl.DEPTH_BUFFER_BIT)
   gl.bindVertexArray(null)
   use(ground)
+  gl.uniform1i(location(ground,'zone'),scene?.zone??0)
+  gl.uniform1f(location(ground,'dayEnd'),scene?.sunset??0)
   gl.uniform1f(location(ground,'stopped'),stopped)
   gl.uniform4f(location(ground,'terrain'),...(section?.color??[0,0,0]),section?.start??-500)
   gl.uniform1i(location(ground,'surfaceType'),({mud:1,ice:2,turbo:3})[section?.id]??0)
@@ -697,7 +744,14 @@ function createBroadcast(track){
    const arc=launch?(age-launch[0])/launch[1]:0
    const hop=arc>0&&arc<1?launch[2]*4*arc*(1-arc):
     impact&&['evo','skip','sale'].includes(event.id)?.4*Math.sin(Math.PI*Math.min(1,sinceHit/.52)):0
-   const jump=(actor?.jump??fall?.jump??Math.max(motion?.jump??0,hop))*(1-plant)
+   const id=event?.world?event.id:''
+   const star=event?.actor===r
+   const duel=id==='feud'&&(star||event.rival===r)
+   const lifted=id==='float'||(id==='ufo'&&star)
+   const stretch=eased(age/.9)*(1-eased((age-3.15)/1.15))
+   const extra=lifted?stretch*(id==='ufo'?2.7:1.65+.55*Math.sin(age*4+r.lane)):
+    id==='rope'&&!fall?Math.max(0,Math.cos((age-1.6)*4))*.83:0
+   const jump=extra+(actor?.jump??fall?.jump??Math.max(motion?.jump??0,hop))*(1-plant)
    const tagHeight=victory>=0&&r===lead?
     1.93+victoryPose(victory).jump-1.08*(actor?.fall?.down??0):
     (impact||event?.actor===r||kicker?1.88:1.35+.5*(actor?.stand??rise(r)))+jump
@@ -710,12 +764,19 @@ function createBroadcast(track){
    const reaction=reactionAt(r,t)
    const rage=kicker?eased((age-2.75)/.28)*(1-eased((age-4)/.38)):
     actor?.rage??(reaction&&t>=reaction.release?Math.min(1,(t-reaction.release)*9,(reaction.end-t)*4):0)
-   const action=kicker?'busKick':actor?.swat?'swat':victory>=0&&r===lead?'victory':
+   const action=duel?'swat':lifted?'float':kicker?'busKick':actor?.swat?'swat':victory>=0&&r===lead?'victory':
     impact?'react:'+event.id:event?.actor===r?event.id:''
    const base=count*jointCount*12
    const stride=power*(1-plant)*(1-.75*(motion?.slide??0))*(1-.66*Math.min(1,jump))
    const poseAge=action==='victory'?victory:actor?.swat?victory-6.23:impact?sinceHit:age
-   chimpGait(palette,count,actor?.steps??p,r.lane,actor?.stride??stride,Math.max(rise(r),actor?.stand??0),fall?'':action,poseAge,fall)
+   const rival=scene?.sprint&&!finish&&!portrait?(r===lead?order[1]:order[1]===r?lead:null):null
+   const glance=rival&&Math.abs(rival.progress-r.progress)*course<6?Math.sign(rival.lane-r.lane)*Math.max(0,Math.sin(t*1.7))**6:0
+   chimpGait(palette,count,actor?.steps??p,r.lane,actor?.stride??stride,Math.max(rise(r),actor?.stand??0,id==='memory'&&star?stretch:0),fall?'':action,duel?age%1.9:poseAge,fall,scene?.sprint&&!finish,glance)
+   if(duel)faceRunner(palette,base,Math.sign((star?event.rival:event.actor).lane-r.lane)*stretch*1.35)
+   if(id==='stone'&&event.victims.has(r)){
+    const scale=1-.8*eased((age-1.8)/.24)*(1-eased((age-2.85)/.7))
+    for(let j=base;j<base+jointCount*12;j+=12)for(let k=4;k<8;k++)palette[j+k]*=scale
+   }
    if(actor?.yaw)faceRunner(palette,base,actor.yaw)
    if(jump)for(let j=base+7;j<base+jointCount*12;j+=12)palette[j]+=jump
    if(!fall&&reaction&&t-reaction.start<.72&&!reducedMotion.matches){
@@ -831,7 +892,7 @@ function createBroadcast(track){
    if(!main&&(u<0||u>w||v>h||v< -20))continue
    const first=t>0&&r===lead
    const item=itemFrame(r,t)
-   const prefix=featured||opening?'':fall?fall.label+' ':item?item+' ':rise(r)===1?'진화 ':''
+   const prefix=opening&&r.trait?r.trait+' ':featured||opening?'':fall?fall.label+' ':item?item+' ':rise(r)===1?'진화 ':''
    const text=fitRaceName(ctx,prefix+(first?'1위  ':'')+r.lane+' · '+r.name,main?164:132)
    const length=ctx.measureText(text).width+18
    const minY=opening?h*.088+18:30
