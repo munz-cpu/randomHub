@@ -87,18 +87,49 @@ function reactionShots(runners,events=[]){
  return shots
 }
 // Leave breathing room around skills and impacts instead of resuming interrupted cutaways.
-function fieldShots(events,shots,finish){
+function fieldShots(events,shots,finish,seconds=defaultRaceSeconds,rate=1){
+ const duration=seconds/rate
+ if(duration<22)return []
+ const at=s=>finish*racePace(s/duration)/racePace(1)
+ const last=at(duration-Math.min(14,duration*.14))
  const busy=shots.concat(events.map(e=>({start:e.start,end:e.start+4.4})))
+  .sort((a,b)=>a.start-b.start)
  const windows=[]
- for(let base=17;base+12<finish;base+=32){
-  for(let start=base;start<base+12&&start+12<finish;start++){
-   const end=start+6
-   if(busy.some(b=>start<b.end+4&&end>b.start-4))continue
-   windows.push({start,end,index:windows.length})
-   break
+ let free=at(Math.min(8,duration*.17))
+ // Fill gaps between cutaways instead of reserving empty time on both sides.
+ // Use viewing seconds for the shot lengths, including on accelerated races.
+ const unit=finish/duration
+ for(const block of [...busy,{start:last,end:last}]){
+  const until=Math.min(last,block.start)
+  while(until-free>=3.6*unit){
+   // Avoid a brief cut to the leader just before the next event.
+   const end=until-free<9*unit?until:free+7*unit
+   windows.push({start:free,end,index:windows.length})
+   free=end+9*unit
   }
+  if(block.start>=last)break
+  free=Math.max(free,block.end)
  }
  return windows
+}
+
+// Samples are already fixed. Pick a battle once, without steering the race.
+function chaseSubject(order,shot,previous){
+ const middle=shot.index%4===1,n=order.length
+ const start=Math.max(1,Math.floor(n*(middle ? .28 : .62)))
+ const end=middle?Math.max(start+1,Math.ceil(n*.69)):n
+ const later=order.map(r=>distanceAt(r,shot.end))
+ let best=-Infinity,runner=order[start]
+ for(let i=start;i<end;i++){
+  const r=order[i]
+  const gap=(order[i-1].progress-r.progress)*course
+  const pass=later[i]>later[i-1]
+  const closing=gap+(later[i]-later[i-1])*course
+  const nearby=Math.abs(order[i-1].lane-r.lane)<=3
+  const score=(pass?8:0)+(nearby?4:0)+Math.min(4,closing)-Math.min(8,gap*.5)-(previous===r?6:0)
+  if(score>best){best=score;runner=r}
+ }
+ return runner
 }
 // A field event, independent of each runner's single personal skill.
 const timeStop={windup:1,seconds:2.7,skill:['시간 정지','나만 출근하는 세상',null,'#ffe493','timeStop']}

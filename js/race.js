@@ -488,7 +488,7 @@ function startRace(){
    crowd.volume.gain.setTargetAtTime(level*.12,audio.currentTime,.14)
   }
   const shots=reactionShots(runners,events)
-  const fields=fieldShots(events,shots,Math.min(...runners.map(r=>r.end)))
+  const fields=fieldShots(events,shots,Math.min(...runners.map(r=>r.end)),raceSeconds,playRate)
   const playItems=itemAudioTimeline()
   let previous=null,pass=null
   board.replaceChildren()
@@ -609,7 +609,7 @@ function startRace(){
    }
    lastLead=lead
    if(!scene.quick&&pass&&pass.to===lead&&t-pass.start<.86)scene.pass=pass
-   scene.fieldShot=scene.sprint?null:fields.find(s=>t>=s.start&&t<s.end)?.index
+   scene.fieldShot=fields.find(s=>t>=s.start&&t<s.end)
    scene.reaction=shots.find(s=>t>=s.start&&t<s.end)
    draw(order,t,event,scene)
    if(now-lastHud>=100||previous!==event||(!finished&&lead.progress===1)){

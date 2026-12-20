@@ -180,6 +180,29 @@ test('scenery fades over five viewing seconds and settles before the finish',()=
  }
 })
 
+test('automatic coverage fits pursuit shots around skills, impacts and the finish',()=>{
+ const events=Array.from({length:13},(_,i)=>({start:12+14*i}))
+ const hits=[{start:53,end:56},{start:97,end:102}]
+ const busy=hits.concat(events.map(e=>({start:e.start,end:e.start+4.4})))
+ for(const rate of [1,2]){
+  const windows=game.fieldShots(events,hits,220,224,rate)
+  assert.ok(windows.length>=4)
+  for(const [i,w] of windows.entries()){
+   assert.ok(!busy.some(b=>b.start<w.end&&b.end>w.start))
+   assert.ok(w.end<=206)
+   assert.ok(i===0||windows[i-1].end<w.start)
+  }
+ }
+})
+
+test('a passing runner in the rear gets priority over a stationary ranking',()=>{
+ const order=Array.from({length:10},(_,i)=>({
+  lane:i+1,progress:(100-i)/2270,end:100,samples:[0,120-i+(i===8?2:0),130-i]
+ }))
+ assert.equal(game.chaseSubject(order,{index:0,end:.1}),order[8])
+ assert.ok(order.indexOf(game.chaseSubject(order,{index:1,end:.1}))<7)
+})
+
 test('miracles pick the bottom field and traits change actual movement',()=>{
  const rs=Array.from({length:10},(_,i)=>({lane:i+1,meters:100-i}))
  for(const id of ['mom','memory','fury','feast']){

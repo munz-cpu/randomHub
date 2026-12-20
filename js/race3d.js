@@ -568,13 +568,14 @@ function createBroadcast(track){
   const close=!victim&&event&&(clockEvent?automatic&&!portrait&&!finish:cutaways&&age<(bus||event.world?4.35:3.15))
   // Hold a particular runner for the entire shot even as places change.
   const slot=scene?.fieldShot
-  const pack=cutaways&&!victim&&!close&&slot!=null&&n>1
+  const pack=automatic&&!opening&&!finish&&!portrait&&!victim&&!event&&slot!=null&&n>1
+  if(t<=0)packRunner=null
   if(!pack)packSlot=-1
   else if(slot!==packSlot){
    packSlot=slot
-   packRunner=order[slot%3===2?Math.floor(n/2):n-1]
+   packRunner=chaseSubject(order,slot,packRunner)
   }
-  const aerial=pack&&slot%3===1
+  const aerial=pack&&slot.index%4===3&&n>=4
   const tracked=scene?.cameraLeader??lead
   const subject=victim|| (portrait?portrait.runner:locked?selected:close?(kickShot?event.kicker:event.actor):pack?packRunner:tracked)
   const rise=r=>Math.min(1,Math.max(0,(t-(r?.evolveAt??Infinity))/.55))
@@ -638,11 +639,13 @@ function createBroadcast(track){
     offsetCam=[0,radius,.22*radius]
     shot='FIELD'
    }else{
-    center[0]=subject.progress*course+.65
+    center[0]=subject.progress*course+1.25
     center[2]=lane(subject)
     center[1]=1.05
-    offsetCam=[-6.5,4.1,3.6].map(v=>v*zoom)
-    shot=slot%3===2?'MID PACK':'CHASE'
+    const middle=slot.index%4===1&&n>2
+    const side=subject.lane>(n+1)/2?1:-1
+    offsetCam=(middle?[3.6,3.4,side*7.4]:[-6.5,3.35,side*4.2]).map(v=>v*zoom)
+    shot=middle?'중위권':'후미 추격'
    }
   }
   if(portrait){
@@ -945,7 +948,8 @@ function createBroadcast(track){
    const first=t>0&&r===lead
    const item=itemFrame(r,t)
    const prefix=opening&&r.trait?r.trait+' ':featured||opening?'':fall?fall.label+' ':item?item+' ':rise(r)===1?'진화 ':''
-   const text=fitRaceName(ctx,prefix+(first?'1위  ':'')+r.lane+' · '+r.name,main?164:132)
+   const rank=pack?(order.indexOf(r)+1)+'위  ':first?'1위  ':''
+   const text=fitRaceName(ctx,prefix+rank+r.lane+' · '+r.name,main?164:132)
    const length=ctx.measureText(text).width+18
    const minY=opening?h*.088+18:30
    const y=Math.max(minY,Math.min(h-46,v-15))
@@ -1028,7 +1032,7 @@ function createBroadcast(track){
   ctx.fillText(shot+'   /   '+Math.floor(distance)+' m',104,h-19)
   ctx.fillRect(0,h-4,w*distance/course,4)
   const next=lead?.layout?.find(s=>s.start>distance&&s.start-distance<60)
-  if(next&&!victim&&!close&&!finish&&t>0){
+  if(next&&!victim&&!close&&!finish&&t>0&&!aerial&&(!pack||next.start-distance>12)){
    const entrance=minus([next.start,.1,center[2]],eye)
    courseMarker(ctx,w,h,standings,next.title,next.start-distance,
     dot(entrance,rightDir),dot(entrance,upDir),dot(entrance,forward),lens)
